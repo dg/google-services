@@ -2,9 +2,9 @@
 
 namespace DG\Google;
 
-use Mcp\Capability\Registry\Loader\LoaderInterface;
-use Mcp\Capability\Registry\ToolReference;
-use Mcp\Capability\RegistryInterface;
+use Mcp\Server\Capability\Registry\Loader\LoaderInterface;
+use Mcp\Server\Capability\Registry\ToolReference;
+use Mcp\Server\Capability\RegistryInterface;
 
 
 /**

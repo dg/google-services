@@ -1,7 +1,7 @@
 <?php declare(strict_types=1);
 
 use DG\Google\Gmail\McpTools;
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Exception\ToolCallException;
 use Tester\Assert;
 
 require __DIR__ . '/bootstrap.php';

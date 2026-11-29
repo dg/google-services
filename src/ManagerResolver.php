@@ -2,7 +2,7 @@
 
 namespace DG\Google;
 
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Exception\ToolCallException;
 
 
 /**

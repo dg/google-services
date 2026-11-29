@@ -122,7 +122,7 @@ test('invalid rules', function () use ($select) {
 
 
 test('a tool without the #[Access] attribute is refused', function () use ($all) {
-	$tool = new Mcp\Capability\Registry\ToolReference(reset($all)->tool, [DG\Google\ToolSelection::class, 'discover']);
+	$tool = new Mcp\Server\Capability\Registry\ToolReference(reset($all)->tool, [DG\Google\ToolSelection::class, 'discover']);
 	Assert::exception(fn() => ToolSelection::getLevel($tool), LogicException::class, '%A%missing the #[Access] attribute%A%');
 });
 

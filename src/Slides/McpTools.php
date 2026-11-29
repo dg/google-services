@@ -4,8 +4,8 @@ namespace DG\Google\Slides;
 
 use DG\Google\{Access, AccessLevel, ManagerResolver};
 use Google\Service\Slides\Page;
-use Mcp\Capability\Attribute\{McpTool, Schema};
 use Mcp\Schema\ToolAnnotations;
+use Mcp\Server\Capability\Attribute\{McpTool, Schema};
 use function count;
 
 

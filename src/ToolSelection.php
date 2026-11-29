@@ -2,8 +2,8 @@
 
 namespace DG\Google;
 
-use Mcp\Capability\Discovery\Discoverer;
-use Mcp\Capability\Registry\ToolReference;
+use Mcp\Server\Capability\Discovery\Discoverer;
+use Mcp\Server\Capability\Registry\ToolReference;
 use function is_array;
 
 

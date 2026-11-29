@@ -3,8 +3,8 @@
 namespace DG\Google;
 
 use Google\Service\Exception as GoogleException;
-use Mcp\Capability\Registry\{ElementReference, ReferenceHandlerInterface};
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Capability\Registry\{ElementReference, ReferenceHandlerInterface};
+use Mcp\Server\Exception\ToolCallException;
 use Nette\Utils\AssertionException;
 use function is_array, sprintf;
 

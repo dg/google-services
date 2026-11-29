@@ -3,9 +3,9 @@
 namespace DG\Google\Gmail;
 
 use DG\Google\{Access, AccessLevel, ManagerResolver};
-use Mcp\Capability\Attribute\{McpTool, Schema};
-use Mcp\Exception\ToolCallException;
 use Mcp\Schema\ToolAnnotations;
+use Mcp\Server\Capability\Attribute\{McpTool, Schema};
+use Mcp\Server\Exception\ToolCallException;
 use Nette\Utils\FileSystem;
 use function count, is_array, strlen;
 

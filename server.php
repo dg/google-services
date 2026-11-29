@@ -15,8 +15,8 @@ use DG\Google\Slides;
 use DG\Google\ToolLoader;
 use DG\Google\ToolSelection;
 use Google\Service as GS;
-use Mcp\Capability\Registry\ReferenceHandler;
-use Mcp\Server;
+use Mcp\Server\Capability\Registry\ReferenceHandler;
+use Mcp\Server\Server;
 use Mcp\Server\Session\InMemorySessionStore;
 use Mcp\Server\Transport\StdioTransport;
 
@@ -59,7 +59,7 @@ $gmailFactory = static fn() => new Gmail\Manager(new GS\Gmail($authenticator->au
 $calendarFactory = static fn() => new Calendar\Manager($authenticator->authenticate());
 $slidesFactory = static fn() => new Slides\Manager($authenticator->authenticate());
 
-$container = new Mcp\Capability\Registry\Container;
+$container = new Mcp\Server\Capability\Registry\Container;
 $container->set(Gmail\McpTools::class, new Gmail\McpTools($gmailFactory, $filesDir));
 $container->set(Calendar\McpTools::class, new Calendar\McpTools($calendarFactory));
 $container->set(Slides\McpTools::class, new Slides\McpTools($slidesFactory));
@@ -128,14 +128,4 @@ $server = Server::builder()
 	->addLoader(new ToolLoader($tools))
 	->build();
 
-// fgets() on a pipe silent for about 13.5 hours reports a false EOF on Windows, which would end the server
-$server->run(new class extends StdioTransport {
-	protected function processInput(): void
-	{
-		$read = [STDIN];
-		$write = $except = null;
-		if (stream_select($read, $write, $except, 0, 50000) > 0) {
-			parent::processInput();
-		}
-	}
-});
+$server->run(new StdioTransport);
