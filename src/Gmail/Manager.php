@@ -2,7 +2,6 @@
 
 namespace DG\Google\Gmail;
 
-use Google\Http\Batch;
 use Google\Service\{Exception as GoogleException, Gmail};
 use Nette\Mail\{HtmlComposer, Message as MailMessage};
 use Nette\Utils\{FileSystem, Strings};
@@ -13,6 +12,10 @@ class Manager
 {
 	/** Gmail caps the total *encoded* RFC 2822 message at 25 MB. base64 expands by ~33 %, so cap raw input at 18 MB. */
 	private const MaxAttachmentBytes = 18 * 1024 * 1024;
+	private const BatchSize = 10;
+
+	/** Seconds between attempts; together they outlast the one-minute window of the Gmail quota. */
+	private const BatchPauses = [0.5, 1, 2, 4, 8, 16, 32, 32];
 
 	private ?string $myAddress = null;
 
@@ -45,24 +48,17 @@ class Manager
 		}
 
 		// listUsersThreads returns only IDs and snippets; batch the metadata fetches.
-		$responses = $this->withBatch(function ($batch) use ($stubs): void {
-			foreach ($stubs as $stub) {
-				$batch->add(
-					$this->service->users_threads->get($this->userId, $stub->getId(), [
-						'format' => 'metadata',
-						'metadataHeaders' => ['From', 'To', 'Cc', 'Subject', 'Date'],
-					]),
-					$stub->getId(),
-				);
-			}
-		});
+		$responses = $this->fetchBatch(
+			array_map(fn($stub) => $stub->getId(), $stubs),
+			fn(string $id) => $this->service->users_threads->get($this->userId, $id, [
+				'format' => 'metadata',
+				'metadataHeaders' => ['From', 'To', 'Cc', 'Subject', 'Date'],
+			]),
+		);
 
 		$result = [];
 		foreach ($stubs as $stub) {
-			$raw = $responses['response-' . $stub->getId()] ?? null;
-			if ($raw instanceof GoogleException) {
-				throw $raw;
-			}
+			$raw = $responses[$stub->getId()] ?? null;
 			if (!$raw instanceof Gmail\Thread) {
 				continue;
 			}
@@ -136,22 +132,15 @@ class Manager
 			return [];
 		}
 
-		// drafts.list returns only IDs; batch the metadata fetches into one round-trip.
-		$responses = $this->withBatch(function ($batch) use ($stubs): void {
-			foreach ($stubs as $stub) {
-				$batch->add(
-					$this->service->users_drafts->get($this->userId, $stub->getId(), ['format' => 'metadata']),
-					$stub->getId(),
-				);
-			}
-		});
+		// drafts.list returns only IDs; batch the metadata fetches.
+		$responses = $this->fetchBatch(
+			array_map(fn($stub) => $stub->getId(), $stubs),
+			fn(string $id) => $this->service->users_drafts->get($this->userId, $id, ['format' => 'metadata']),
+		);
 
 		$result = [];
 		foreach ($stubs as $stub) {
-			$raw = $responses['response-' . $stub->getId()] ?? null;
-			if ($raw instanceof GoogleException) {
-				throw $raw;
-			}
+			$raw = $responses[$stub->getId()] ?? null;
 			if (!$raw instanceof Gmail\Draft) {
 				continue;
 			}
@@ -505,24 +494,95 @@ class Manager
 
 
 	/**
-	 * Runs $fn against a Google batch context. setUseBatch flips global state on
-	 * the underlying Google\Client; the try/finally keeps the flag balanced even
-	 * when $fn or execute() throws. Safe in single-threaded PHP, NOT safe when the
-	 * same Client is shared across concurrent requests (swoole/parallel transports).
-	 * @param  \Closure(Batch): void  $fn  receives the batch to populate via $batch->add(request, "id")
-	 * @return array<string, mixed>  responses keyed "response-<id>"; entries may be GoogleException on per-item failure
+	 * Fetches one resource per ID in batches.
+	 * @param  string[]  $ids
+	 * @param  \Closure(string): mixed  $request  builds the request of one ID
+	 * @return array<string, mixed>  responses keyed by ID
 	 */
-	private function withBatch(\Closure $fn): array
+	private function fetchBatch(array $ids, \Closure $request): array
+	{
+		return self::collectBatch($ids, fn(array $chunk) => $this->executeBatch($chunk, $request));
+	}
+
+
+	/**
+	 * Gmail runs the requests of one batch concurrently and refuses some of a larger one as too many
+	 * concurrent requests, so the IDs go in small batches and the refused ones again after a pause.
+	 * The pauses grow while a whole batch is refused, which is what an exhausted quota looks like.
+	 * @param  string[]  $ids
+	 * @param  \Closure(list<string>): array<string, mixed>  $execute  responses of one batch keyed by ID
+	 * @param  ?\Closure(float): void  $sleep  waits given seconds
+	 * @return array<string, mixed>
+	 */
+	private static function collectBatch(array $ids, \Closure $execute, ?\Closure $sleep = null): array
+	{
+		$sleep ??= static fn(float $seconds) => usleep((int) ($seconds * 1_000_000));
+		$ids = array_values($ids);
+		$responses = [];
+		$attempt = 0;
+		while ($ids) {
+			$chunk = array_splice($ids, 0, self::BatchSize);
+			$refused = [];
+			foreach ($execute($chunk) as $id => $response) {
+				if (!$response instanceof GoogleException) {
+					$responses[$id] = $response;
+				} elseif (self::isRateLimit($response)) {
+					$refused[] = (string) $id; // a numeric ID became an integer key
+				} else {
+					throw $response;
+				}
+			}
+
+			if (count($refused) < count($chunk)) {
+				$attempt = 0;
+			}
+			if ($refused) {
+				$ids = [...$refused, ...$ids];
+				$sleep(self::BatchPauses[$attempt++] ?? throw new Exception(sprintf(
+					'Gmail keeps refusing requests as too many even after %d seconds of waiting, %d of them remain. Try again later or ask for fewer items.',
+					array_sum(self::BatchPauses),
+					count($ids),
+				)));
+			}
+		}
+		return $responses;
+	}
+
+
+	private static function isRateLimit(GoogleException $e): bool
+	{
+		$reason = $e->getErrors()[0]['reason'] ?? null;
+		return $e->getCode() === 429 || in_array($reason, ['rateLimitExceeded', 'userRateLimitExceeded'], true);
+	}
+
+
+	/**
+	 * setUseBatch flips global state on the underlying Google\Client; the try/finally keeps the flag
+	 * balanced even when $request or execute() throws. Safe in single-threaded PHP, NOT safe when the
+	 * same Client is shared across concurrent requests (swoole/parallel transports).
+	 * @param  list<string>  $ids
+	 * @param  \Closure(string): mixed  $request
+	 * @return array<string, mixed>  responses keyed by ID; an entry may be a GoogleException
+	 */
+	private function executeBatch(array $ids, \Closure $request): array
 	{
 		$client = $this->service->getClient();
 		$client->setUseBatch(true);
 		try {
 			$batch = $this->service->createBatch();
-			$fn($batch);
-			return $batch->execute();
+			foreach ($ids as $id) {
+				$batch->add($request($id), $id);
+			}
+			$responses = $batch->execute();
 		} finally {
 			$client->setUseBatch(false);
 		}
+
+		$result = [];
+		foreach ($ids as $id) {
+			$result[$id] = $responses['response-' . $id] ?? null;
+		}
+		return $result;
 	}
 
 

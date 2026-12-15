@@ -8,11 +8,12 @@ takes an already-built `Gmail` service (the factory builds it outside), while
 
 ## Gmail: MIME and reply traps
 
-- **`withBatch` flips global state.** `setUseBatch(true)` toggles a flag on the shared
+- **`executeBatch` flips global state.** `setUseBatch(true)` toggles a flag on the shared
   `Client`, balanced by try/finally — explicitly **not safe when the Client is shared
   across concurrent requests** (Swoole/parallel). Listing (`searchThreads`/`listDrafts`)
   fetches only IDs, then batch-fetches metadata; a per-item error arrives as a
-  `GoogleException` keyed `response-<id>` and is rethrown.
+  `GoogleException` under the ID: a refusal by a rate limit is repeated (see below),
+  any other is rethrown.
 - **Encoding is hardened because the whole MCP response is `json_encode`d.**
   `decodeHeader` does RFC 2047 → UTF-8; `decodeTextPart` honors the declared charset
   (old ISO-8859-2/windows-1250 mail), falling back `mb_convert_encoding` →
@@ -33,6 +34,19 @@ takes an already-built `Gmail` service (the factory builds it outside), while
   layer enforces an 18 MB cap with a `filesize()` precheck **before** reading, so an
   oversize file can't be slurped into RAM first. Saved names are neutral, derived from
   **magic bytes** (`finfo`), never the client filename.
+
+## Gmail: rate limits
+
+Gmail refuses requests for two reasons: too many of one batch running at once, and a per-minute quota of the
+user, which a long paged run exhausts. Both arrive as 429, or 403 with `rateLimitExceeded` /
+`userRateLimitExceeded`, and both are waited out for longer than the one-minute window:
+
+- **Single requests** (and the batch envelope) are repeated by the official client: `Authenticator::RetryConfig`
+  sets its `retry` and `retry_map`. The map is narrower than the default one on purpose: the default repeats
+  500 and 503 too, and such a request may have been carried out, so a repeated send could mail twice. A
+  `Google\Client` built elsewhere has no such retry.
+- **Items of a batch** are invisible to the client (the envelope is 200), so `collectBatch` repeats them. It stops
+  at the first refused batch instead of sending the rest in vain, and any progress returns the pauses to the beginning.
 
 ## Slides: a UTF-16 diff engine
 
