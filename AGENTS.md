@@ -80,6 +80,10 @@ composer phpstan
 - **Gmail MIME traps:** attachments capped at 18 MB; headers/bodies are forced to
   valid UTF-8 (or `json_encode` of the whole response breaks); reply-recipient logic
   differs when we sent the last message. See `managers.md`.
+- **Gmail batches stay small:** Gmail runs the requests of one batch concurrently and refuses
+  some of them with 429 `rateLimitExceeded` (measured 15. 12. 2026: 2 to 5 of 40 every time,
+  none of 20 or fewer). `Manager::fetchBatch()` sends ten at a time and asks again for the
+  refused ones.
 - **Slides `setShapeText` is a UTF-16 diff engine** that preserves inline formatting
   (trailing-newline reconciliation, non-BMP chars = 2 units); `revisionId` gives
   optimistic locking; `\v` soft breaks are decoded in the MCP layer only.
