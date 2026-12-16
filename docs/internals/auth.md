@@ -34,6 +34,12 @@ except a legacy token with **no `scope` field is left unchecked**. `Scopes::Serv
 (scope per service) is the single source of truth, shared by `server.php` and the demo;
 both request only the scopes of the services `GOOGLE_TOOLS` enables.
 
+**`Scopes::Optional` is requested, never required.** It holds the scope a single tool needs beyond that of its
+service (`gmail.settings.basic` for creating and deleting filters). It must not move to `Scopes::Services`: other
+projects pass that constant to `Authenticator` and share one token, so `assertScopesGranted` would reject the token
+for all of them until the user re-authorizes. `demo/authenticate.php` asks for it; a filter call without it ends with
+403, which `Gmail\Manager::explainMissingScope` turns into an `AuthException` naming the scope.
+
 **Granting a scope does not enable writes.** Even with the `CALENDAR` scope, which tools
 the model gets is decided at the **tool layer** by `GOOGLE_TOOLS` (see mcp-plumbing.md)
 — an easy detail to miss.

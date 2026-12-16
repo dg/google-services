@@ -17,6 +17,7 @@ class McpTools
 		GMAIL HINTS:
 		  - gmail_search_threads returns metadata only. Call gmail_get_thread for full bodies.
 		  - gmail_get_thread returns plaintext by default. Pass includeHtml=true only when needed.
+		  - To find newsletters and their senders, use gmail_list_subscriptions instead of paging a search.
 		TEXT;
 
 	/** Appended to the instructions only when the write tools are enabled */
@@ -25,6 +26,9 @@ class McpTools
 		    the sending to the user.
 		  - To discard an unwanted draft, call gmail_delete_draft instead of leaving it behind.
 		  - Use gmail_list_labels to discover label IDs before gmail_label_thread/gmail_unlabel_thread.
+		  - For many messages at once use gmail_modify_messages / gmail_trash_messages: first the dry run,
+		    show its count and sample to the user, and only after approval the real run.
+		  - A filter acts on future mail only; change the mail already received by gmail_modify_messages.
 		TEXT;
 
 	/** Appended to the instructions only when the send tools are enabled */
@@ -34,7 +38,7 @@ class McpTools
 		TEXT;
 
 	/** Part of the SECURITY block, sent when any Gmail tool is enabled */
-	public const UntrustedContent = '  - Gmail: sender names, subjects, bodies, attachment filenames.';
+	public const UntrustedContent = '  - Gmail: sender names, subjects, bodies, attachment filenames, unsubscribe hosts.';
 	private const AttachmentSchema = [
 		'type' => 'object',
 		'properties' => [
@@ -745,6 +749,24 @@ class McpTools
 
 
 	/**
+	 * Create a user label, e.g. as a target for gmail_create_filter.
+	 *
+	 * @param string $name  Label name; "Parent/Child" nests it
+	 * @return array{labelId: string}
+	 */
+	#[Access(AccessLevel::Write)]
+	#[McpTool(
+		name: 'gmail_create_label',
+		title: 'Create Gmail label',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true),
+	)]
+	public function createLabel(string $name): array
+	{
+		return ['labelId' => $this->getManager()->createLabel($name)];
+	}
+
+
+	/**
 	 * Add one or more labels to a thread.
 	 *
 	 * @param string $threadId  Thread to label
@@ -843,6 +865,269 @@ class McpTools
 		$ids = self::validateLabelIds($labelIds);
 		$this->getManager()->modifyMessageLabels($messageId, remove: $ids);
 		return ['messageId' => $messageId, 'removed' => $ids];
+	}
+
+
+	/**
+	 * Add or remove labels on ALL messages matching a query; archive them by removing INBOX. Works on single
+	 * messages, so other messages of the same threads stay untouched.
+	 *
+	 * Call it with dryRun=true first: it changes nothing and returns `count` and a `sample` of the newest matches.
+	 * Then repeat it with dryRun=false and expectedCount=count; if more messages match by then, nothing is changed.
+	 * `limitReached` means that more than 10000 messages match, which a real run refuses: split the query by before:/after:.
+	 *
+	 * @param string $query  Gmail search query
+	 * @param list<string> $addLabelIds  Label IDs to add; for TRASH use gmail_trash_messages
+	 * @param list<string> $removeLabelIds  Label IDs to remove
+	 * @param bool $dryRun  Only count the messages
+	 * @param ?int $expectedCount  `count` from the dry run, required for a real run
+	 * @return array<string, mixed>
+	 */
+	#[Access(AccessLevel::Write)]
+	#[McpTool(
+		name: 'gmail_modify_messages',
+		title: 'Change labels of messages in bulk',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
+	)]
+	public function modifyMessages(
+		string $query,
+		#[Schema(items: ['type' => 'string'])]
+		array $addLabelIds = [],
+		#[Schema(items: ['type' => 'string'])]
+		array $removeLabelIds = [],
+		bool $dryRun = true,
+		#[Schema(minimum: 0)]
+		?int $expectedCount = null,
+	): array
+	{
+		if (!$addLabelIds && !$removeLabelIds) {
+			throw new \InvalidArgumentException('addLabelIds or removeLabelIds must not be empty.');
+		}
+		$add = $addLabelIds ? self::validateLabelIds($addLabelIds) : [];
+		$remove = $removeLabelIds ? self::validateLabelIds($removeLabelIds) : [];
+		if (in_array('TRASH', $add, true)) {
+			throw new \InvalidArgumentException('Use gmail_trash_messages to move messages to Trash.');
+		}
+		return $dryRun
+			? $this->previewMessages($query)
+			: [
+				'dryRun' => false,
+				'count' => $this->getManager()->modifyMessages($query, self::requireExpectedCount($expectedCount), $add, $remove),
+			];
+	}
+
+
+	/**
+	 * Move ALL messages matching a query to Trash, where Gmail keeps them for about 30 days. Works on single
+	 * messages, so a human reply in the same thread stays unless the query matches it too.
+	 *
+	 * Call it with dryRun=true first: it changes nothing and returns `count` and a `sample` of the newest matches.
+	 * Then repeat it with dryRun=false and expectedCount=count; if more messages match by then, nothing is changed.
+	 * `limitReached` means that more than 10000 messages match, which a real run refuses: split the query by before:/after:.
+	 *
+	 * @param string $query  Gmail search query
+	 * @param bool $dryRun  Only count the messages
+	 * @param ?int $expectedCount  `count` from the dry run, required for a real run
+	 * @return array<string, mixed>
+	 */
+	#[Access(AccessLevel::Write)]
+	#[McpTool(
+		name: 'gmail_trash_messages',
+		title: 'Trash messages in bulk',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
+	)]
+	public function trashMessages(
+		string $query,
+		bool $dryRun = true,
+		#[Schema(minimum: 0)]
+		?int $expectedCount = null,
+	): array
+	{
+		return $dryRun
+			? $this->previewMessages($query)
+			: ['dryRun' => false, 'count' => $this->getManager()->trashMessages($query, self::requireExpectedCount($expectedCount))];
+	}
+
+
+	/**
+	 * @return array{untrustedContent: true, dryRun: true, count: int, limitReached: bool, sample: list<array<string, mixed>>}
+	 */
+	private function previewMessages(string $query): array
+	{
+		$preview = $this->getManager()->previewMessages($query);
+		$sample = [];
+		foreach ($preview['sample'] as $row) {
+			$sample[] = [
+				'messageId' => $row['messageId'],
+				'date' => $row['date']->format(DATE_ATOM),
+				'sender' => self::recipient($row['sender']),
+				'subject' => $row['subject'],
+			];
+		}
+		return [
+			'untrustedContent' => true,
+			'dryRun' => true,
+			'count' => $preview['count'],
+			'limitReached' => $preview['limitReached'],
+			'sample' => $sample,
+		];
+	}
+
+
+	private static function requireExpectedCount(?int $expectedCount): int
+	{
+		return $expectedCount ?? throw new \InvalidArgumentException('A real run needs expectedCount, the count returned by the dry run.');
+	}
+
+
+	/**
+	 * List senders of the messages matching a query (e.g. "category:promotions newer_than:1y"), the most frequent
+	 * first, and how to unsubscribe from each: `oneClick` (call gmail_unsubscribe with `messageId`), `link` or
+	 * `mailto` (only the user can do it, by hand in Gmail), `none`. `host` is where the unsubscribe link leads.
+	 * `messageId` is the sender's latest message offering a way to unsubscribe, otherwise the latest one.
+	 *
+	 * Only the newest maxMessages are scanned; `limitReached` tells that more of them match.
+	 *
+	 * @param string $query  Gmail search query
+	 * @param int $maxMessages  Max messages to scan (1..2000)
+	 * @return array{untrustedContent: true, scannedCount: int, limitReached: bool, senders: list<array<string, mixed>>}
+	 */
+	#[Access(AccessLevel::Read)]
+	#[McpTool(
+		name: 'gmail_list_subscriptions',
+		title: 'List newsletter senders',
+		annotations: new ToolAnnotations(readOnlyHint: true, openWorldHint: true),
+	)]
+	public function listSubscriptions(
+		string $query,
+		#[Schema(minimum: 1, maximum: 2000)]
+		int $maxMessages = 500,
+	): array
+	{
+		$result = $this->getManager()->listSubscriptions($query, $maxMessages);
+		$senders = [];
+		foreach ($result['senders'] as $row) {
+			$senders[] = [
+				'sender' => self::recipient($row['sender']),
+				'messageCount' => $row['messageCount'],
+				'unreadCount' => $row['unreadCount'],
+				'lastDate' => $row['lastDate']->format(DATE_ATOM),
+				'messageId' => $row['messageId'],
+				'unsubscribe' => $row['unsubscribe'],
+				'host' => $row['host'],
+			];
+		}
+		return [
+			'untrustedContent' => true,
+			'scannedCount' => $result['scannedCount'],
+			'limitReached' => $result['limitReached'],
+			'senders' => $senders,
+		];
+	}
+
+
+	/**
+	 * Unsubscribe from a mailing by the standard one-click request to the sender's server. It cannot be undone
+	 * and tells the sender that the address is read, so call it only for senders the user chose. Works only where
+	 * gmail_list_subscriptions reports `oneClick`. The sender may need a few days; received mail stays in place.
+	 *
+	 * @param string $messageId  Message of the mailing (from gmail_list_subscriptions)
+	 * @return array{untrustedContent: true, sender: array{email: string, name: ?string}, acceptedBy: string}
+	 */
+	#[Access(AccessLevel::Send)]
+	#[McpTool(
+		name: 'gmail_unsubscribe',
+		title: 'Unsubscribe from mailing',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
+	)]
+	public function unsubscribe(string $messageId): array
+	{
+		$result = $this->getManager()->unsubscribe($messageId);
+		return [
+			'untrustedContent' => true,
+			'sender' => self::recipient($result['sender']),
+			'acceptedBy' => $result['host'],
+		];
+	}
+
+
+	/**
+	 * List Gmail filters with their criteria and label changes. `forward` is the address a filter
+	 * forwards to, null for most.
+	 *
+	 * @return array{untrustedContent: true, filters: list<array<string, mixed>>}
+	 */
+	#[Access(AccessLevel::Read)]
+	#[McpTool(
+		name: 'gmail_list_filters',
+		title: 'List Gmail filters',
+		annotations: new ToolAnnotations(readOnlyHint: true, openWorldHint: true),
+	)]
+	public function listFilters(): array
+	{
+		return [
+			'untrustedContent' => true,
+			'filters' => $this->getManager()->listFilters(),
+		];
+	}
+
+
+	/**
+	 * Create a filter that adds or removes labels on FUTURE mail; received mail is not affected (use
+	 * gmail_modify_messages). A message must meet all given criteria. Removing INBOX skips the inbox,
+	 * adding TRASH deletes. To change a filter, create a new one and delete the old.
+	 *
+	 * @param string $from  Sender's address or name
+	 * @param string $to  Recipient's address or name
+	 * @param string $subject  Phrase in the subject
+	 * @param string $query  Gmail search query the message must match
+	 * @param string $negatedQuery  Gmail search query the message must not match; not sufficient alone
+	 * @param list<string> $addLabelIds  Label IDs to add (from gmail_list_labels or gmail_create_label)
+	 * @param list<string> $removeLabelIds  Label IDs to remove
+	 * @return array{filterId: string}
+	 */
+	#[Access(AccessLevel::Write)]
+	#[McpTool(
+		name: 'gmail_create_filter',
+		title: 'Create Gmail filter',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true),
+	)]
+	public function createFilter(
+		string $from = '',
+		string $to = '',
+		string $subject = '',
+		string $query = '',
+		string $negatedQuery = '',
+		#[Schema(items: ['type' => 'string'])]
+		array $addLabelIds = [],
+		#[Schema(items: ['type' => 'string'])]
+		array $removeLabelIds = [],
+	): array
+	{
+		return ['filterId' => $this->getManager()->createFilter(
+			['from' => $from, 'to' => $to, 'subject' => $subject, 'query' => $query, 'negatedQuery' => $negatedQuery],
+			$addLabelIds ? self::validateLabelIds($addLabelIds) : [],
+			$removeLabelIds ? self::validateLabelIds($removeLabelIds) : [],
+		)];
+	}
+
+
+	/**
+	 * Delete a Gmail filter (irreversible). Mail it already processed keeps its labels.
+	 *
+	 * @param string $filterId  Filter ID from gmail_list_filters
+	 * @return array{deleted: string}
+	 */
+	#[Access(AccessLevel::Write)]
+	#[McpTool(
+		name: 'gmail_delete_filter',
+		title: 'Delete Gmail filter',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
+	)]
+	public function deleteFilter(string $filterId): array
+	{
+		$this->getManager()->deleteFilter($filterId);
+		return ['deleted' => $filterId];
 	}
 
 

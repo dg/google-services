@@ -2,7 +2,9 @@
 
 namespace DG\Google\Gmail;
 
+use DG\Google\AuthException;
 use Google\Service\{Exception as GoogleException, Gmail};
+use GuzzleHttp\Exception\GuzzleException;
 use Nette\Mail\{HtmlComposer, Message as MailMessage};
 use Nette\Utils\{FileSystem, Strings};
 use function count, in_array, is_string, sprintf, strlen;
@@ -13,7 +15,17 @@ class Manager
 	/** Gmail caps the total *encoded* RFC 2822 message at 25 MB. base64 expands by ~33 %, so cap raw input at 18 MB. */
 	private const MaxAttachmentBytes = 18 * 1024 * 1024;
 	private const BatchSize = 10;
-	private const BatchRetries = 3;
+
+	/** Seconds between attempts; together they outlast the one-minute window of the Gmail quota. */
+	private const BatchPauses = [0.5, 1, 2, 4, 8, 16, 32, 32];
+
+	/** Most messages one bulk change may touch */
+	private const MaxBulkMessages = 10_000;
+	private const SampleSize = 5;
+
+	/** Limits of Gmail for one call of messages.list and messages.batchModify */
+	private const MaxListPage = 500;
+	private const MaxModifiedIds = 1000;
 
 	private ?string $myAddress = null;
 
@@ -21,6 +33,7 @@ class Manager
 	public function __construct(
 		private readonly Gmail $service,
 		private readonly string $userId = 'me',
+		private readonly Unsubscriber $unsubscriber = new Unsubscriber,
 	) {
 	}
 
@@ -325,6 +338,22 @@ class Manager
 
 
 	/**
+	 * Creates a user label; a slash in the name nests it under another one.
+	 *
+	 * @return string  label ID
+	 */
+	public function createLabel(string $name): string
+	{
+		if (trim($name) === '') {
+			throw new \InvalidArgumentException('Label name must not be empty.');
+		}
+		$label = new Gmail\Label;
+		$label->setName(trim($name));
+		return $this->service->users_labels->create($this->userId, $label)->getId();
+	}
+
+
+	/**
 	 * @param string[] $add
 	 * @param string[] $remove
 	 */
@@ -355,6 +384,330 @@ class Manager
 			$request->setRemoveLabelIds($remove);
 		}
 		$this->service->users_messages->modify($this->userId, $messageId, $request);
+	}
+
+
+	/**
+	 * Counts the messages matching the query and returns metadata of the newest few, to be checked
+	 * before modifyMessages() or trashMessages(). With `limitReached` there are more than `count` of them.
+	 *
+	 * @return array{count: int, limitReached: bool, sample: list<array{messageId: string, date: \DateTimeImmutable, sender: Recipient, subject: string}>}
+	 */
+	public function previewMessages(string $query): array
+	{
+		[$ids, $limitReached] = $this->findMessageIds($query, self::MaxBulkMessages);
+		$sample = [];
+		foreach ($this->fetchMessageHeaders(array_slice($ids, 0, self::SampleSize), ['From', 'Subject']) as $message) {
+			$headers = self::indexHeaders($message->getPayload()->getHeaders());
+			$sample[] = [
+				'messageId' => $message->getId(),
+				'date' => self::getDate($message),
+				'sender' => self::splitAddressList($headers['from'] ?? '')[0] ?? new Recipient(''),
+				'subject' => $headers['subject'] ?? '',
+			];
+		}
+		return ['count' => count($ids), 'limitReached' => $limitReached, 'sample' => $sample];
+	}
+
+
+	/**
+	 * Changes labels of all messages matching the query. Changes nothing when more of them match than
+	 * $expectedCount, the count returned by previewMessages(), or than one call may touch.
+	 *
+	 * @param string[] $add
+	 * @param string[] $remove
+	 * @return int  number of changed messages
+	 */
+	public function modifyMessages(string $query, int $expectedCount, array $add = [], array $remove = []): int
+	{
+		if (!$add && !$remove) {
+			throw new \InvalidArgumentException('No label to add or remove.');
+		}
+
+		// all IDs are listed before the first change, because a change affects what the query matches
+		[$ids, $limitReached] = $this->findMessageIds($query, self::MaxBulkMessages);
+		if ($limitReached) {
+			throw new Exception(sprintf(
+				'More than %d messages match, nothing was changed. Split the query, e.g. by before: and after:.',
+				self::MaxBulkMessages,
+			));
+		} elseif (count($ids) > $expectedCount) {
+			throw new Exception(sprintf(
+				'%d messages match, more than the expected %d, nothing was changed. Preview the query again.',
+				count($ids),
+				$expectedCount,
+			));
+		}
+
+		$done = 0;
+		foreach (array_chunk($ids, self::MaxModifiedIds) as $chunk) {
+			$request = new Gmail\BatchModifyMessagesRequest;
+			$request->setIds($chunk);
+			if ($add) {
+				$request->setAddLabelIds($add);
+			}
+			if ($remove) {
+				$request->setRemoveLabelIds($remove);
+			}
+			try {
+				$this->service->users_messages->batchModify($this->userId, $request);
+			} catch (GoogleException|GuzzleException $e) {
+				throw $done === 0
+					? $e
+					: new Exception(
+						sprintf(
+							'At least %d of %d messages were changed, then the request failed: %s',
+							$done,
+							count($ids),
+							($e instanceof GoogleException ? $e->getErrors()[0]['message'] ?? null : null) ?? $e->getMessage(),
+						),
+						0,
+						$e,
+					);
+			}
+			$done += count($chunk);
+		}
+		return $done;
+	}
+
+
+	/**
+	 * Moves all messages matching the query to Trash, under the same conditions as modifyMessages().
+	 *
+	 * @return int  number of trashed messages
+	 */
+	public function trashMessages(string $query, int $expectedCount): int
+	{
+		return $this->modifyMessages($query, $expectedCount, add: ['TRASH']);
+	}
+
+
+	/**
+	 * Groups messages matching the query by sender, the most frequent first, and finds how to unsubscribe from each.
+	 * `messageId` is the latest message offering a way to unsubscribe, or the latest one when none does.
+	 * With `limitReached` more than $maxMessages match and only the newest ones were scanned.
+	 *
+	 * @return array{scannedCount: int, limitReached: bool, senders: list<array{sender: Recipient, messageCount: int, unreadCount: int, lastDate: \DateTimeImmutable, messageId: string, unsubscribe: string, host: ?string}>}
+	 */
+	public function listSubscriptions(string $query, int $maxMessages = 500): array
+	{
+		[$ids, $limitReached] = $this->findMessageIds($query, $maxMessages);
+		$messages = $this->fetchMessageHeaders($ids, ['From', ...Unsubscriber::Headers]);
+		return [
+			'scannedCount' => count($messages),
+			'limitReached' => $limitReached,
+			'senders' => self::groupBySender($messages),
+		];
+	}
+
+
+	/**
+	 * @param  Gmail\Message[]  $messages
+	 * @return list<array{sender: Recipient, messageCount: int, unreadCount: int, lastDate: \DateTimeImmutable, messageId: string, unsubscribe: string, host: ?string}>
+	 */
+	private static function groupBySender(array $messages): array
+	{
+		usort($messages, fn($a, $b) => (int) $b->getInternalDate() <=> (int) $a->getInternalDate());
+		$groups = [];
+		foreach ($messages as $message) {
+			$headers = $message->getPayload()->getHeaders();
+			$sender = self::splitAddressList(self::indexHeaders($headers)['from'] ?? '')[0] ?? new Recipient('');
+			$group = &$groups[strtolower($sender->email)];
+			$group ??= [
+				'sender' => $sender,
+				'messageCount' => 0,
+				'unreadCount' => 0,
+				'lastDate' => self::getDate($message),
+				'messageId' => $message->getId(),
+				'unsubscribe' => Unsubscriber::None,
+				'host' => null,
+			];
+			$group['messageCount']++;
+			$group['unreadCount'] += (int) in_array('UNREAD', $message->getLabelIds() ?: [], true);
+			if ($group['unsubscribe'] === Unsubscriber::None) {
+				$way = Unsubscriber::findWay($headers);
+				if ($way['unsubscribe'] !== Unsubscriber::None) {
+					$group = ['messageId' => $message->getId()] + $way + $group;
+				}
+			}
+			unset($group);
+		}
+		usort($groups, fn($a, $b) => $b['messageCount'] <=> $a['messageCount']);
+		return $groups;
+	}
+
+
+	/**
+	 * Unsubscribes from the mailing the message belongs to by the one-click way, the only one that needs
+	 * neither a web page nor sending a mail.
+	 *
+	 * @return array{sender: Recipient, host: string}  host that accepted the request
+	 */
+	public function unsubscribe(string $messageId): array
+	{
+		$message = $this->service->users_messages->get($this->userId, $messageId, [
+			'format' => 'metadata',
+			'metadataHeaders' => ['From', ...Unsubscriber::Headers],
+		]);
+		$headers = $message->getPayload()->getHeaders();
+		$host = $this->unsubscriber->unsubscribe($headers);
+		return [
+			'sender' => self::splitAddressList(self::indexHeaders($headers)['from'] ?? '')[0] ?? new Recipient(''),
+			'host' => $host,
+		];
+	}
+
+
+	/**
+	 * @return array{list<string>, bool}  [IDs from the newest, whether more than $limit messages match]
+	 */
+	private function findMessageIds(string $query, int $limit): array
+	{
+		if (trim($query) === '') {
+			throw new \InvalidArgumentException('query must not be empty.');
+		}
+
+		$ids = [];
+		$pageToken = null;
+		do {
+			$params = ['q' => $query, 'maxResults' => min(self::MaxListPage, $limit + 1 - count($ids))];
+			if ($pageToken !== null) {
+				$params['pageToken'] = $pageToken;
+			}
+			$response = $this->service->users_messages->listUsersMessages($this->userId, $params);
+			foreach ($response->getMessages() ?: [] as $stub) {
+				$ids[] = $stub->getId();
+			}
+			$ids = array_values(array_unique($ids)); // mail arriving meanwhile shifts the pages
+			$pageToken = $response->getNextPageToken() ?: null;
+		} while ($pageToken !== null && count($ids) <= $limit);
+
+		return [array_slice($ids, 0, $limit), count($ids) > $limit];
+	}
+
+
+	/**
+	 * @param  string[]  $ids
+	 * @param  list<string>  $names  headers to fetch
+	 * @return list<Gmail\Message>  in the order of $ids
+	 */
+	private function fetchMessageHeaders(array $ids, array $names): array
+	{
+		$responses = $this->fetchBatch(
+			$ids,
+			fn(string $id) => $this->service->users_messages->get($this->userId, $id, [
+				'format' => 'metadata',
+				'metadataHeaders' => $names,
+			]),
+		);
+		$messages = [];
+		foreach ($ids as $id) {
+			if (($responses[$id] ?? null) instanceof Gmail\Message) {
+				$messages[] = $responses[$id];
+			}
+		}
+		return $messages;
+	}
+
+
+	private static function getDate(Gmail\Message $message): \DateTimeImmutable
+	{
+		return (new \DateTimeImmutable)->setTimestamp(intdiv((int) $message->getInternalDate(), 1000));
+	}
+
+
+	/**
+	 * Returns filters with their criteria as Gmail names them; a criterion not set is left out.
+	 *
+	 * @return list<array{filterId: string, criteria: array<string, mixed>, addLabelIds: list<string>, removeLabelIds: list<string>, forward: ?string}>
+	 */
+	public function listFilters(): array
+	{
+		$response = $this->explainMissingScope(
+			fn() => $this->service->users_settings_filters->listUsersSettingsFilters($this->userId),
+		);
+		$result = [];
+		foreach ($response->getFilter() ?: [] as $filter) {
+			$data = json_decode(json_encode($filter->toSimpleObject(), JSON_THROW_ON_ERROR), associative: true);
+			$result[] = [
+				'filterId' => $filter->getId(),
+				'criteria' => $data['criteria'] ?? [],
+				'addLabelIds' => $data['action']['addLabelIds'] ?? [],
+				'removeLabelIds' => $data['action']['removeLabelIds'] ?? [],
+				'forward' => $data['action']['forward'] ?? null,
+			];
+		}
+		return $result;
+	}
+
+
+	/**
+	 * Creates a filter that changes labels of the mail arriving from now on.
+	 *
+	 * @param array{from?: string, to?: string, subject?: string, query?: string, negatedQuery?: string} $criteria
+	 * @param string[] $addLabelIds
+	 * @param string[] $removeLabelIds
+	 * @return string  filter ID
+	 */
+	public function createFilter(array $criteria, array $addLabelIds = [], array $removeLabelIds = []): string
+	{
+		$criteria = array_filter($criteria, fn(string $value) => trim($value) !== '');
+		if (!array_diff_key($criteria, ['negatedQuery' => true])) {
+			throw new \InvalidArgumentException('A filter needs from, to, subject or query; negatedQuery alone would match nearly all mail.');
+		} elseif (!$addLabelIds && !$removeLabelIds) {
+			throw new \InvalidArgumentException('A filter needs a label to add or remove.');
+		}
+
+		$action = new Gmail\FilterAction;
+		if ($addLabelIds) {
+			$action->setAddLabelIds($addLabelIds);
+		}
+		if ($removeLabelIds) {
+			$action->setRemoveLabelIds($removeLabelIds);
+		}
+		$filter = new Gmail\Filter;
+		$filter->setCriteria(new Gmail\FilterCriteria($criteria));
+		$filter->setAction($action);
+		return $this->explainMissingScope(
+			fn() => $this->service->users_settings_filters->create($this->userId, $filter)->getId(),
+		);
+	}
+
+
+	public function deleteFilter(string $filterId): void
+	{
+		$this->explainMissingScope(
+			fn() => $this->service->users_settings_filters->delete($this->userId, $filterId),
+		);
+	}
+
+
+	/**
+	 * Runs a request needing the optional scope of filters. Authentication does not insist on that scope,
+	 * so a token without it fails only here.
+	 *
+	 * @template T
+	 * @param  \Closure(): T  $request
+	 * @return T
+	 */
+	private function explainMissingScope(\Closure $request): mixed
+	{
+		try {
+			return $request();
+		} catch (GoogleException $e) {
+			$missing = $e->getCode() === 403 && (
+				($e->getErrors()[0]['reason'] ?? null) === 'insufficientPermissions'
+				|| str_contains($e->getMessage(), 'ACCESS_TOKEN_SCOPE_INSUFFICIENT')
+			);
+			throw $missing
+				? new AuthException(
+					'Gmail filters need the scope ' . Gmail::GMAIL_SETTINGS_BASIC
+					. ', which the stored token does not have; re-run `php demo/authenticate.php` to grant it.',
+					0,
+					$e,
+				)
+				: $e;
+		}
 	}
 
 
@@ -515,34 +868,43 @@ class Manager
 	/**
 	 * Gmail runs the requests of one batch concurrently and refuses some of a larger one as too many
 	 * concurrent requests, so the IDs go in small batches and the refused ones again after a pause.
+	 * The pauses grow while a whole batch is refused, which is what an exhausted quota looks like.
 	 *
 	 * @param  string[]  $ids
 	 * @param  \Closure(list<string>): array<string, mixed>  $execute  responses of one batch keyed by ID
+	 * @param  ?\Closure(float): void  $sleep  waits given seconds
 	 * @return array<string, mixed>
 	 */
-	private static function collectBatch(array $ids, \Closure $execute, int $pauseMs = 500): array
+	private static function collectBatch(array $ids, \Closure $execute, ?\Closure $sleep = null): array
 	{
+		$sleep ??= static fn(float $seconds) => usleep((int) ($seconds * 1_000_000));
+		$ids = array_values($ids);
 		$responses = [];
-		for ($attempt = 0; $ids; $attempt++) {
-			if ($attempt > self::BatchRetries) {
-				throw new Exception(sprintf('Gmail keeps refusing %d requests as too many at once; try a smaller page.', count($ids)));
-			} elseif ($attempt > 0) {
-				usleep($pauseMs * 1000 * $attempt);
-			}
-
+		$attempt = 0;
+		while ($ids) {
+			$chunk = array_splice($ids, 0, self::BatchSize);
 			$refused = [];
-			foreach (array_chunk($ids, self::BatchSize) as $chunk) {
-				foreach ($execute($chunk) as $id => $response) {
-					if (!$response instanceof GoogleException) {
-						$responses[$id] = $response;
-					} elseif (self::isRateLimit($response)) {
-						$refused[] = (string) $id; // a numeric ID became an integer key
-					} else {
-						throw $response;
-					}
+			foreach ($execute($chunk) as $id => $response) {
+				if (!$response instanceof GoogleException) {
+					$responses[$id] = $response;
+				} elseif (self::isRateLimit($response)) {
+					$refused[] = (string) $id; // a numeric ID became an integer key
+				} else {
+					throw $response;
 				}
 			}
-			$ids = $refused;
+
+			if (count($refused) < count($chunk)) {
+				$attempt = 0;
+			}
+			if ($refused) {
+				$ids = [...$refused, ...$ids];
+				$sleep(self::BatchPauses[$attempt++] ?? throw new Exception(sprintf(
+					'Gmail keeps refusing requests as too many even after %d seconds of waiting, %d of them remain. Try again later or ask for fewer items.',
+					array_sum(self::BatchPauses),
+					count($ids),
+				)));
+			}
 		}
 		return $responses;
 	}

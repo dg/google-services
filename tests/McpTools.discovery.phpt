@@ -22,20 +22,28 @@ Assert::same([
 	'gmail_archive_thread',
 	'gmail_create_draft',
 	'gmail_create_draft_reply',
+	'gmail_create_filter',
+	'gmail_create_label',
 	'gmail_delete_draft',
+	'gmail_delete_filter',
 	'gmail_get_attachment',
 	'gmail_get_thread',
 	'gmail_label_message',
 	'gmail_label_thread',
 	'gmail_list_attachments',
 	'gmail_list_drafts',
+	'gmail_list_filters',
 	'gmail_list_labels',
+	'gmail_list_subscriptions',
+	'gmail_modify_messages',
 	'gmail_search_threads',
 	'gmail_send_draft',
 	'gmail_send_reply',
+	'gmail_trash_messages',
 	'gmail_trash_thread',
 	'gmail_unlabel_message',
 	'gmail_unlabel_thread',
+	'gmail_unsubscribe',
 	'gmail_untrash_thread',
 	'gmail_update_draft',
 	'gmail_update_draft_reply',
@@ -119,6 +127,31 @@ Assert::same([
 ], $annotations['gmail_delete_draft']);
 
 
+foreach (['gmail_modify_messages', 'gmail_trash_messages', 'gmail_unsubscribe', 'gmail_delete_filter'] as $name) {
+	Assert::same([
+		'readOnlyHint' => false,
+		'destructiveHint' => true,
+		'idempotentHint' => true,
+	], $annotations[$name]);
+}
+
+
+// the bulk tools only count unless told otherwise, and the count is not required by the schema
+foreach (['gmail_modify_messages', 'gmail_trash_messages'] as $name) {
+	$schema = $tools[$name]->tool->inputSchema;
+	Assert::same(['query'], $schema['required']);
+	Assert::true($schema['properties']['dryRun']['default']);
+	Assert::same(0, $schema['properties']['expectedCount']['minimum']);
+}
+
+
+// a filter must not be able to forward mail
+Assert::same(
+	['from', 'to', 'subject', 'query', 'negatedQuery', 'addLabelIds', 'removeLabelIds'],
+	array_keys($tools['gmail_create_filter']->tool->inputSchema['properties']),
+);
+
+
 // attachments parameter is a typed array of objects, not a JSON string
 $schema = $tools['gmail_create_draft']->tool->inputSchema;
 Assert::same('array', $schema['properties']['attachments']['type']);
@@ -162,7 +195,7 @@ Assert::same(['messageId', 'attachmentId'], $schema['required']);
 // every tool declares its access level; everything that reaches third parties is Send
 $levels = array_map(ToolSelection::getLevel(...), $tools);
 Assert::same(
-	['calendar_add_attendees', 'gmail_send_draft', 'gmail_send_reply'],
+	['calendar_add_attendees', 'gmail_send_draft', 'gmail_send_reply', 'gmail_unsubscribe'],
 	array_keys(array_filter($levels, fn($level) => $level === AccessLevel::Send)),
 );
 Assert::same(
@@ -173,7 +206,9 @@ Assert::same(
 		'gmail_get_thread',
 		'gmail_list_attachments',
 		'gmail_list_drafts',
+		'gmail_list_filters',
 		'gmail_list_labels',
+		'gmail_list_subscriptions',
 		'gmail_search_threads',
 		'slides_get_presentation',
 		'slides_get_text_styles',

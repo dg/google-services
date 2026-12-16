@@ -18,6 +18,20 @@ class Authenticator
 		'https://www.googleapis.com/auth/presentations' => ['https://www.googleapis.com/auth/drive'],
 	];
 
+	/**
+	 * Repeats requests refused for exceeding a rate limit; the pauses add up to at least 80 seconds, so they
+	 * outlast a one-minute quota window. Other failures are not repeated: a request that timed out or
+	 * ended with 5xx may have been carried out, and sending a mail twice is worse than an error.
+	 */
+	private const RetryConfig = [
+		'retry' => ['retries' => 7, 'initial_delay' => 1, 'factor' => 2, 'jitter' => 0.1, 'max_delay' => 32],
+		'retry_map' => [
+			429 => Google\Task\Runner::TASK_RETRY_ALWAYS,
+			'rateLimitExceeded' => Google\Task\Runner::TASK_RETRY_ALWAYS,
+			'userRateLimitExceeded' => Google\Task\Runner::TASK_RETRY_ALWAYS,
+		],
+	];
+
 	private ?Google\Client $client = null;
 
 
@@ -57,7 +71,7 @@ class Authenticator
 
 	private function createClient(): Google\Client
 	{
-		$client = new Google\Client;
+		$client = new Google\Client(self::RetryConfig);
 		$client->setAuthConfig($this->tokenDir . '/secret.json');
 		$client->setScopes($this->scopes);
 		$client->setAccessType('offline'); // Required for refresh token

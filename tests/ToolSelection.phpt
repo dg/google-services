@@ -130,7 +130,7 @@ test('a tool without the #[Access] attribute is refused', function () use ($all)
 test('services, status and disabled description', function () use ($all) {
 	$selected = ToolSelection::select('gmail:read, slides', $all);
 	Assert::same(['gmail', 'slides'], ToolSelection::getServices($selected));
-	Assert::match('calendar off, gmail 6/20 tools, slides 12/12 tools', ToolSelection::describeStatus($all, $selected));
+	Assert::match('calendar off, gmail 8/28 tools, slides 12/12 tools', ToolSelection::describeStatus($all, $selected));
 	Assert::match('calendar (whole service), gmail_%a%', ToolSelection::describeDisabled($all, $selected));
 	Assert::same('', ToolSelection::describeDisabled($all, $all));
 });

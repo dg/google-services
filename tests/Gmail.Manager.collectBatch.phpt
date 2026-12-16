@@ -7,9 +7,12 @@ use Tester\Assert;
 require __DIR__ . '/bootstrap.php';
 
 
-function collectBatch(array $ids, Closure $execute): array
+function collectBatch(array $ids, Closure $execute, array &$pauses = []): array
 {
-	return (new ReflectionMethod(Manager::class, 'collectBatch'))->invoke(null, $ids, $execute, 0);
+	$sleep = function (float $seconds) use (&$pauses): void {
+		$pauses[] = $seconds;
+	};
+	return (new ReflectionMethod(Manager::class, 'collectBatch'))->invoke(null, $ids, $execute, $sleep);
 }
 
 
@@ -58,18 +61,37 @@ test('a numeric ID stays a string when requested again', function () {
 });
 
 
-test('an ID refused every time ends the search with advice', function () {
-	$calls = 0;
+test('an exhausted quota is waited out for more than a minute, then it ends with advice', function () {
+	$calls = [];
+	$pauses = [];
 	$refuse = function (array $chunk) use (&$calls) {
-		$calls++;
+		$calls[] = $chunk;
 		return array_fill_keys($chunk, refusal());
 	};
 	Assert::exception(
-		fn() => collectBatch(['a', 'b'], $refuse),
+		function () use ($refuse, &$pauses) {
+			collectBatch(range('a', 'l'), $refuse, $pauses);
+		},
 		Exception::class,
-		'Gmail keeps refusing 2 requests as too many at once; try a smaller page.',
+		'Gmail keeps refusing requests as too many even after 95 seconds of waiting, 12 of them remain. Try again later or ask for fewer items.',
 	);
-	Assert::same(4, $calls);
+	Assert::same([0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 32.0], $pauses);
+	Assert::same(array_fill(0, 9, range('a', 'j')), $calls); // the rest is not sent in vain
+});
+
+
+test('progress returns the pauses to the beginning', function () {
+	$pauses = [];
+	$calls = 0;
+	$ids = range('a', 'c');
+	$responses = collectBatch($ids, function (array $chunk) use (&$calls) {
+		return ++$calls % 3 === 0
+			? [$chunk[0] => 'ok'] + array_fill_keys($chunk, refusal())
+			: array_fill_keys($chunk, refusal());
+	}, $pauses);
+
+	Assert::same(array_fill_keys($ids, 'ok'), $responses);
+	Assert::same([0.5, 1.0, 0.5, 1.0, 2.0, 0.5, 1.0, 2.0], $pauses);
 });
 
 

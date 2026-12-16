@@ -8,7 +8,7 @@ takes an already-built `Gmail` service (the factory builds it outside), while
 
 ## Gmail: MIME and reply traps
 
-- **`withBatch` flips global state.** `setUseBatch(true)` toggles a flag on the shared
+- **`executeBatch` flips global state.** `setUseBatch(true)` toggles a flag on the shared
   `Client`, balanced by try/finally — explicitly **not safe when the Client is shared
   across concurrent requests** (Swoole/parallel). Listing (`searchThreads`/`listDrafts`)
   fetches only IDs, then batch-fetches metadata; a per-item error arrives as a
@@ -33,6 +33,47 @@ takes an already-built `Gmail` service (the factory builds it outside), while
   layer enforces an 18 MB cap with a `filesize()` precheck **before** reading, so an
   oversize file can't be slurped into RAM first. Saved names are neutral, derived from
   **magic bytes** (`finfo`), never the client filename.
+
+## Gmail: rate limits
+
+Gmail refuses requests for two reasons: too many of one batch running at once, and a per-minute quota of the
+user, which a long paged run exhausts. Both arrive as 429, or 403 with `rateLimitExceeded` /
+`userRateLimitExceeded`, and both are waited out for longer than the one-minute window:
+
+- **Single requests** (and the batch envelope) are repeated by the official client: `Authenticator::RetryConfig`
+  sets its `retry` and `retry_map`. The map is narrower than the default one on purpose: the default repeats
+  500 and 503 too, and such a request may have been carried out, so a repeated send could mail twice. A
+  `Google\Client` built elsewhere has no such retry.
+- **Items of a batch** are invisible to the client (the envelope is 200), so `collectBatch` repeats them. It stops
+  at the first refused batch instead of sending the rest in vain, and any progress returns the pauses to the beginning.
+
+## Gmail: bulk changes
+
+- **Messages, not threads.** A thread operation would also take a human reply in the same conversation, and
+  `batchModify` handles 1000 IDs per call at a fraction of the quota.
+- **All IDs are listed before the first change**, because the change affects what the query matches and would
+  shift the pages.
+- **All or nothing.** `modifyMessages` requires the count from `previewMessages` and refuses when more messages
+  match, or more than `MaxBulkMessages`; it never takes the first part silently. A failure between two calls of
+  `batchModify` says how many messages were changed at least.
+- **Trash is the label `TRASH`.** Permanent deletion (`batchDelete`) is left out; it would also need the scope
+  `https://mail.google.com/`.
+
+## Gmail: unsubscribing
+
+`Unsubscriber` decides from `List-Unsubscribe`, `List-Unsubscribe-Post` and `Authentication-Results`, all of which
+may be forged, so:
+
+- Only the one-click POST of RFC 8058 is performed. Links and `mailto:` are left to the user.
+- `dkim=pass` counts only from the **topmost** `Authentication-Results`, and only when it is by `mx.google.com`; a sender can put
+  its own one lower. `indexHeaders` keeps the last header of a name, so it must not be used here.
+- The whole URL is matched by one expression (https, default port, host name of public DNS), which leaves no room for
+  the HTTP client to read a different host. The host must resolve to public addresses only and the connection is
+  pinned to the checked one (`CURLOPT_RESOLVE`, no proxy), so a second DNS answer cannot redirect it inside the network.
+- The URL carries a personal token: it never gets into a result or an exception, which is why the Guzzle exception
+  is not even attached as the previous one.
+- `listSubscriptions` reports the latest message that **offers** a way, not simply the latest: a shop sends receipts
+  without the header from the same address as its newsletter.
 
 ## Slides: a UTF-16 diff engine
 
