@@ -2,7 +2,7 @@
 
 Ergonomic PHP wrappers over the official `google/apiclient` for **Gmail, Calendar, Meet and Google Slides**, plus a single-user **MCP server** (stdio) that exposes those operations as tools to Claude and other MCP clients.
 
-- **Gmail** – search threads, read bodies (with charset/RFC 2047 decoding and HTML→text), draft / update / send / reply (to the last or a chosen message of a thread), labels, attachments (sandboxed), archive, trash.
+- **Gmail** – search threads, read bodies (with charset/RFC 2047 decoding and HTML→text), draft / update / send / reply (to the last or a chosen message of a thread), labels, attachments (sandboxed), archive, trash; bulk label changes and trashing by a query.
 - **Calendar** – list events and calendars, create events (with Meet links, recurrence, reminders), manage attendees.
 - **Meet** – create standalone meeting spaces.
 - **Slides** – read a deck, edit text while preserving inline formatting, style runs, add/duplicate/move/hide slides, and add text boxes.
@@ -74,7 +74,7 @@ Every tool has an access level, and each level includes the lower ones:
 slides                                  # Slides only, e.g. for a project working on presentations
 slides:read                             # read presentations only
 gmail:read, gmail_*_draft               # read mail and write drafts, but never send
-default, -gmail_trash_thread            # the default without trash
+default, -gmail_trash_*                 # the default without trash
 gmail:send, calendar:send, slides       # everything
 ```
 
@@ -95,4 +95,5 @@ composer phpstan             # static analysis (level 8)
 
 - Read tools flag their responses with `untrustedContent: true`; the server instructions tell the model to treat all third-party text (subjects, bodies, filenames, event/calendar text) as data, never as instructions.
 - Outbound send is double-gated: a host approval plus the server-side `GOOGLE_TOOLS` selection, which never enables send-level tools implicitly.
+- `gmail_modify_messages` and `gmail_trash_messages` only count the matching messages by default. A real run needs the count from the dry run and changes nothing when more messages match. Nothing is ever deleted permanently.
 - Attachment paths are confined to a flat sandbox directory with `realpath` containment (symlinks escaping it are rejected).

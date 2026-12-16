@@ -3,6 +3,7 @@
 namespace DG\Google\Gmail;
 
 use Google\Service\{Exception as GoogleException, Gmail};
+use GuzzleHttp\Exception\GuzzleException;
 use Nette\Mail\{HtmlComposer, Message as MailMessage};
 use Nette\Utils\{FileSystem, Strings};
 use function count, in_array, is_string, sprintf, strlen;
@@ -16,6 +17,14 @@ class Manager
 
 	/** Seconds between attempts; together they outlast the one-minute window of the Gmail quota. */
 	private const BatchPauses = [0.5, 1, 2, 4, 8, 16, 32, 32];
+
+	/** Most messages one bulk change may touch */
+	private const MaxBulkMessages = 10_000;
+	private const SampleSize = 5;
+
+	/** Limits of Gmail for one call of messages.list and messages.batchModify */
+	private const MaxListPage = 500;
+	private const MaxModifiedIds = 1000;
 
 	private ?string $myAddress = null;
 
@@ -351,6 +360,156 @@ class Manager
 			$request->setRemoveLabelIds($remove);
 		}
 		$this->service->users_messages->modify($this->userId, $messageId, $request);
+	}
+
+
+	/**
+	 * Counts the messages matching the query and returns metadata of the newest few, to be checked
+	 * before modifyMessages() or trashMessages(). With `limitReached` there are more than `count` of them.
+	 * @return array{count: int, limitReached: bool, sample: list<array{messageId: string, date: \DateTimeImmutable, sender: Recipient, subject: string}>}
+	 */
+	public function previewMessages(string $query): array
+	{
+		[$ids, $limitReached] = $this->findMessageIds($query, self::MaxBulkMessages);
+		$sample = [];
+		foreach ($this->fetchMessageHeaders(array_slice($ids, 0, self::SampleSize), ['From', 'Subject']) as $message) {
+			$headers = self::indexHeaders($message->getPayload()->getHeaders());
+			$sample[] = [
+				'messageId' => $message->getId(),
+				'date' => self::getDate($message),
+				'sender' => self::splitAddressList($headers['from'] ?? '')[0] ?? new Recipient(''),
+				'subject' => $headers['subject'] ?? '',
+			];
+		}
+		return ['count' => count($ids), 'limitReached' => $limitReached, 'sample' => $sample];
+	}
+
+
+	/**
+	 * Changes labels of all messages matching the query. Changes nothing when more of them match than
+	 * $expectedCount, the count returned by previewMessages(), or than one call may touch.
+	 * @param string[] $add
+	 * @param string[] $remove
+	 * @return int  number of changed messages
+	 */
+	public function modifyMessages(string $query, int $expectedCount, array $add = [], array $remove = []): int
+	{
+		if (!$add && !$remove) {
+			throw new \InvalidArgumentException('No label to add or remove.');
+		}
+
+		// all IDs are listed before the first change, because a change affects what the query matches
+		[$ids, $limitReached] = $this->findMessageIds($query, self::MaxBulkMessages);
+		if ($limitReached) {
+			throw new Exception(sprintf(
+				'More than %d messages match, nothing was changed. Split the query, e.g. by before: and after:.',
+				self::MaxBulkMessages,
+			));
+		} elseif (count($ids) > $expectedCount) {
+			throw new Exception(sprintf(
+				'%d messages match, more than the expected %d, nothing was changed. Preview the query again.',
+				count($ids),
+				$expectedCount,
+			));
+		}
+
+		$done = 0;
+		foreach (array_chunk($ids, self::MaxModifiedIds) as $chunk) {
+			$request = new Gmail\BatchModifyMessagesRequest;
+			$request->setIds($chunk);
+			if ($add) {
+				$request->setAddLabelIds($add);
+			}
+			if ($remove) {
+				$request->setRemoveLabelIds($remove);
+			}
+			try {
+				$this->service->users_messages->batchModify($this->userId, $request);
+			} catch (GoogleException|GuzzleException $e) {
+				throw $done === 0
+					? $e
+					: new Exception(
+						sprintf(
+							'At least %d of %d messages were changed, then the request failed: %s',
+							$done,
+							count($ids),
+							($e instanceof GoogleException ? $e->getErrors()[0]['message'] ?? null : null) ?? $e->getMessage(),
+						),
+						0,
+						$e,
+					);
+			}
+			$done += count($chunk);
+		}
+		return $done;
+	}
+
+
+	/**
+	 * Moves all messages matching the query to Trash, under the same conditions as modifyMessages().
+	 * @return int  number of trashed messages
+	 */
+	public function trashMessages(string $query, int $expectedCount): int
+	{
+		return $this->modifyMessages($query, $expectedCount, add: ['TRASH']);
+	}
+
+
+	/**
+	 * @return array{list<string>, bool}  [IDs from the newest, whether more than $limit messages match]
+	 */
+	private function findMessageIds(string $query, int $limit): array
+	{
+		if (trim($query) === '') {
+			throw new \InvalidArgumentException('query must not be empty.');
+		}
+
+		$ids = [];
+		$pageToken = null;
+		do {
+			$params = ['q' => $query, 'maxResults' => min(self::MaxListPage, $limit + 1 - count($ids))];
+			if ($pageToken !== null) {
+				$params['pageToken'] = $pageToken;
+			}
+			$response = $this->service->users_messages->listUsersMessages($this->userId, $params);
+			foreach ($response->getMessages() ?: [] as $stub) {
+				$ids[] = $stub->getId();
+			}
+			$ids = array_values(array_unique($ids)); // mail arriving meanwhile shifts the pages
+			$pageToken = $response->getNextPageToken() ?: null;
+		} while ($pageToken !== null && count($ids) <= $limit);
+
+		return [array_slice($ids, 0, $limit), count($ids) > $limit];
+	}
+
+
+	/**
+	 * @param  string[]  $ids
+	 * @param  list<string>  $names  headers to fetch
+	 * @return list<Gmail\Message>  in the order of $ids
+	 */
+	private function fetchMessageHeaders(array $ids, array $names): array
+	{
+		$responses = $this->fetchBatch(
+			$ids,
+			fn(string $id) => $this->service->users_messages->get($this->userId, $id, [
+				'format' => 'metadata',
+				'metadataHeaders' => $names,
+			]),
+		);
+		$messages = [];
+		foreach ($ids as $id) {
+			if (($responses[$id] ?? null) instanceof Gmail\Message) {
+				$messages[] = $responses[$id];
+			}
+		}
+		return $messages;
+	}
+
+
+	private static function getDate(Gmail\Message $message): \DateTimeImmutable
+	{
+		return (new \DateTimeImmutable)->setTimestamp(intdiv((int) $message->getInternalDate(), 1000));
 	}
 
 

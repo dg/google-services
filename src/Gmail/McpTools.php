@@ -25,6 +25,8 @@ class McpTools
 		    the sending to the user.
 		  - To discard an unwanted draft, call gmail_delete_draft instead of leaving it behind.
 		  - Use gmail_list_labels to discover label IDs before gmail_label_thread/gmail_unlabel_thread.
+		  - For many messages at once use gmail_modify_messages / gmail_trash_messages: first the dry run,
+		    show its count and sample to the user, and only after approval the real run.
 		TEXT;
 
 	/** Appended to the instructions only when the send tools are enabled */
@@ -823,6 +825,116 @@ class McpTools
 		$ids = self::validateLabelIds($labelIds);
 		$this->getManager()->modifyMessageLabels($messageId, remove: $ids);
 		return ['messageId' => $messageId, 'removed' => $ids];
+	}
+
+
+	/**
+	 * Add or remove labels on ALL messages matching a query; archive them by removing INBOX. Works on single
+	 * messages, so other messages of the same threads stay untouched.
+	 *
+	 * Call it with dryRun=true first: it changes nothing and returns `count` and a `sample` of the newest matches.
+	 * Then repeat it with dryRun=false and expectedCount=count; if more messages match by then, nothing is changed.
+	 * `limitReached` means that more than 10000 messages match, which a real run refuses: split the query by before:/after:.
+	 * @param string $query  Gmail search query
+	 * @param list<string> $addLabelIds  Label IDs to add; for TRASH use gmail_trash_messages
+	 * @param list<string> $removeLabelIds  Label IDs to remove
+	 * @param bool $dryRun  Only count the messages
+	 * @param ?int $expectedCount  `count` from the dry run, required for a real run
+	 * @return array<string, mixed>
+	 */
+	#[Access(AccessLevel::Write)]
+	#[McpTool(
+		name: 'gmail_modify_messages',
+		title: 'Change labels of messages in bulk',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
+	)]
+	public function modifyMessages(
+		string $query,
+		#[Schema(items: ['type' => 'string'])]
+		array $addLabelIds = [],
+		#[Schema(items: ['type' => 'string'])]
+		array $removeLabelIds = [],
+		bool $dryRun = true,
+		#[Schema(minimum: 0)]
+		?int $expectedCount = null,
+	): array
+	{
+		if (!$addLabelIds && !$removeLabelIds) {
+			throw new \InvalidArgumentException('addLabelIds or removeLabelIds must not be empty.');
+		}
+		$add = $addLabelIds ? self::validateLabelIds($addLabelIds) : [];
+		$remove = $removeLabelIds ? self::validateLabelIds($removeLabelIds) : [];
+		if (in_array('TRASH', $add, true)) {
+			throw new \InvalidArgumentException('Use gmail_trash_messages to move messages to Trash.');
+		}
+		return $dryRun
+			? $this->previewMessages($query)
+			: [
+				'dryRun' => false,
+				'count' => $this->getManager()->modifyMessages($query, self::requireExpectedCount($expectedCount), $add, $remove),
+			];
+	}
+
+
+	/**
+	 * Move ALL messages matching a query to Trash, where Gmail keeps them for about 30 days. Works on single
+	 * messages, so a human reply in the same thread stays unless the query matches it too.
+	 *
+	 * Call it with dryRun=true first: it changes nothing and returns `count` and a `sample` of the newest matches.
+	 * Then repeat it with dryRun=false and expectedCount=count; if more messages match by then, nothing is changed.
+	 * `limitReached` means that more than 10000 messages match, which a real run refuses: split the query by before:/after:.
+	 * @param string $query  Gmail search query
+	 * @param bool $dryRun  Only count the messages
+	 * @param ?int $expectedCount  `count` from the dry run, required for a real run
+	 * @return array<string, mixed>
+	 */
+	#[Access(AccessLevel::Write)]
+	#[McpTool(
+		name: 'gmail_trash_messages',
+		title: 'Trash messages in bulk',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
+	)]
+	public function trashMessages(
+		string $query,
+		bool $dryRun = true,
+		#[Schema(minimum: 0)]
+		?int $expectedCount = null,
+	): array
+	{
+		return $dryRun
+			? $this->previewMessages($query)
+			: ['dryRun' => false, 'count' => $this->getManager()->trashMessages($query, self::requireExpectedCount($expectedCount))];
+	}
+
+
+	/**
+	 * @return array{untrustedContent: true, dryRun: true, count: int, limitReached: bool, sample: list<array<string, mixed>>}
+	 */
+	private function previewMessages(string $query): array
+	{
+		$preview = $this->getManager()->previewMessages($query);
+		$sample = [];
+		foreach ($preview['sample'] as $row) {
+			$sample[] = [
+				'messageId' => $row['messageId'],
+				'date' => $row['date']->format(DATE_ATOM),
+				'sender' => self::recipient($row['sender']),
+				'subject' => $row['subject'],
+			];
+		}
+		return [
+			'untrustedContent' => true,
+			'dryRun' => true,
+			'count' => $preview['count'],
+			'limitReached' => $preview['limitReached'],
+			'sample' => $sample,
+		];
+	}
+
+
+	private static function requireExpectedCount(?int $expectedCount): int
+	{
+		return $expectedCount ?? throw new \InvalidArgumentException('A real run needs expectedCount, the count returned by the dry run.');
 	}
 
 

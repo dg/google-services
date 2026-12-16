@@ -30,9 +30,11 @@ Assert::same([
 	'gmail_list_attachments',
 	'gmail_list_drafts',
 	'gmail_list_labels',
+	'gmail_modify_messages',
 	'gmail_search_threads',
 	'gmail_send_draft',
 	'gmail_send_reply',
+	'gmail_trash_messages',
 	'gmail_trash_thread',
 	'gmail_unlabel_message',
 	'gmail_unlabel_thread',
@@ -117,6 +119,24 @@ Assert::same([
 	'destructiveHint' => true,
 	'idempotentHint' => true,
 ], $annotations['gmail_delete_draft']);
+
+
+foreach (['gmail_modify_messages', 'gmail_trash_messages'] as $name) {
+	Assert::same([
+		'readOnlyHint' => false,
+		'destructiveHint' => true,
+		'idempotentHint' => true,
+	], $annotations[$name]);
+}
+
+
+// the bulk tools only count unless told otherwise, and the count is not required by the schema
+foreach (['gmail_modify_messages', 'gmail_trash_messages'] as $name) {
+	$schema = $tools[$name]->tool->inputSchema;
+	Assert::same(['query'], $schema['required']);
+	Assert::true($schema['properties']['dryRun']['default']);
+	Assert::same(0, $schema['properties']['expectedCount']['minimum']);
+}
 
 
 // attachments parameter is a typed array of objects, not a JSON string

@@ -48,6 +48,18 @@ user, which a long paged run exhausts. Both arrive as 429, or 403 with `rateLimi
 - **Items of a batch** are invisible to the client (the envelope is 200), so `collectBatch` repeats them. It stops
   at the first refused batch instead of sending the rest in vain, and any progress returns the pauses to the beginning.
 
+## Gmail: bulk changes
+
+- **Messages, not threads.** A thread operation would also take a human reply in the same conversation, and
+  `batchModify` handles 1000 IDs per call at a fraction of the quota.
+- **All IDs are listed before the first change**, because the change affects what the query matches and would
+  shift the pages.
+- **All or nothing.** `modifyMessages` requires the count from `previewMessages` and refuses when more messages
+  match, or more than `MaxBulkMessages`; it never takes the first part silently. A failure between two calls of
+  `batchModify` says how many messages were changed at least.
+- **Trash is the label `TRASH`.** Permanent deletion (`batchDelete`) is left out; it would also need the scope
+  `https://mail.google.com/`.
+
 ## Slides: a UTF-16 diff engine
 
 `Slides\Manager` carries a non-trivial, testable diff core worth its own attention:
