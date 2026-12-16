@@ -1122,13 +1122,19 @@ class Manager
 	 * Older mail is often ISO-8859-2 / windows-1250 (typical for Czech); left as raw bytes those would
 	 * either display as mojibake or, worse, make json_encode of the whole MCP response fail. The result
 	 * is always valid UTF-8: converted from the declared charset when known, then run through
-	 * Strings::fixEncoding as a final guard against mislabeled or corrupt input.
+	 * Strings::fixEncoding as a final guard against mislabeled or corrupt input. Non-ASCII bytes
+	 * that are valid UTF-8 stay as they are: Exchange labels UTF-8 bodies windows-1250 or
+	 * ISO-8859-2, while real text in 8-bit charsets practically never forms valid UTF-8.
 	 */
 	private static function decodeTextPart(Gmail\MessagePart $part, string $data): string
 	{
 		$bytes = self::base64UrlDecode($data);
 		$charset = self::partCharset($part);
-		if ($charset !== null && !in_array(strtoupper($charset), ['UTF-8', 'US-ASCII', 'ASCII'], true)) {
+		if (
+			$charset !== null
+			&& !in_array(strtoupper($charset), ['UTF-8', 'US-ASCII', 'ASCII'], true)
+			&& (mb_check_encoding($bytes, 'ASCII') || !mb_check_encoding($bytes, 'UTF-8'))
+		) {
 			try {
 				$converted = mb_convert_encoding($bytes, 'UTF-8', $charset);
 				if (is_string($converted)) {
