@@ -193,6 +193,37 @@ class Manager
 
 
 	/**
+	 * Fetches the current labels of many threads, which are those of the latest message outside Trash and Spam.
+	 * A thread with no such message, or one deleted for good, has null.
+	 * @param  string[]  $threadIds
+	 * @return array<string, ?string[]>  keyed by thread ID
+	 */
+	public function fetchThreadLabels(array $threadIds): array
+	{
+		$responses = self::collectBatch($threadIds, fn(array $ids) => array_map(
+			fn($response) => $response instanceof GoogleException && $response->getCode() === 404
+				? new Gmail\Thread
+				: $response,
+			$this->executeBatch($ids, fn(string $id) => $this->service->users_threads->get($this->userId, $id, ['format' => 'minimal'])),
+		));
+
+		$result = [];
+		foreach ($responses as $id => $thread) {
+			if ($thread instanceof Gmail\Thread) {
+				$result[$id] = null;
+				foreach ($thread->getMessages() ?: [] as $message) {
+					$labels = $message->getLabelIds() ?: [];
+					if (!array_intersect($labels, ['TRASH', 'SPAM'])) {
+						$result[$id] = $labels;
+					}
+				}
+			}
+		}
+		return $result;
+	}
+
+
+	/**
 	 * Saves a built MailMessage as a Gmail draft. Pass $threadId to attach the draft
 	 * to an existing thread (e.g. a reply); leave null for a standalone draft.
 	 * @return string  draft ID
