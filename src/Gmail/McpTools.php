@@ -28,6 +28,7 @@ class McpTools
 		  - Use gmail_list_labels to discover label IDs before gmail_label_thread/gmail_unlabel_thread.
 		  - For many messages at once use gmail_modify_messages / gmail_trash_messages: first the dry run,
 		    show its count and sample to the user, and only after approval the real run.
+		  - A filter acts on future mail only; change the mail already received by gmail_modify_messages.
 		TEXT;
 
 	/** Appended to the instructions only when the send tools are enabled */
@@ -732,6 +733,23 @@ class McpTools
 
 
 	/**
+	 * Create a user label, e.g. as a target for gmail_create_filter.
+	 * @param string $name  Label name; "Parent/Child" nests it
+	 * @return array{labelId: string}
+	 */
+	#[Access(AccessLevel::Write)]
+	#[McpTool(
+		name: 'gmail_create_label',
+		title: 'Create Gmail label',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true),
+	)]
+	public function createLabel(string $name): array
+	{
+		return ['labelId' => $this->getManager()->createLabel($name)];
+	}
+
+
+	/**
 	 * Add one or more labels to a thread.
 	 * @param string $threadId  Thread to label
 	 * @param list<string> $labelIds  Label IDs to add (look them up via gmail_list_labels)
@@ -1005,6 +1023,83 @@ class McpTools
 			'sender' => self::recipient($result['sender']),
 			'acceptedBy' => $result['host'],
 		];
+	}
+
+
+	/**
+	 * List Gmail filters with their criteria and label changes. `forward` is the address a filter
+	 * forwards to, null for most.
+	 * @return array{untrustedContent: true, filters: list<array<string, mixed>>}
+	 */
+	#[Access(AccessLevel::Read)]
+	#[McpTool(
+		name: 'gmail_list_filters',
+		title: 'List Gmail filters',
+		annotations: new ToolAnnotations(readOnlyHint: true, openWorldHint: true),
+	)]
+	public function listFilters(): array
+	{
+		return [
+			'untrustedContent' => true,
+			'filters' => $this->getManager()->listFilters(),
+		];
+	}
+
+
+	/**
+	 * Create a filter that adds or removes labels on FUTURE mail; received mail is not affected (use
+	 * gmail_modify_messages). A message must meet all given criteria. Removing INBOX skips the inbox,
+	 * adding TRASH deletes. To change a filter, create a new one and delete the old.
+	 * @param string $from  Sender's address or name
+	 * @param string $to  Recipient's address or name
+	 * @param string $subject  Phrase in the subject
+	 * @param string $query  Gmail search query the message must match
+	 * @param string $negatedQuery  Gmail search query the message must not match; not sufficient alone
+	 * @param list<string> $addLabelIds  Label IDs to add (from gmail_list_labels or gmail_create_label)
+	 * @param list<string> $removeLabelIds  Label IDs to remove
+	 * @return array{filterId: string}
+	 */
+	#[Access(AccessLevel::Write)]
+	#[McpTool(
+		name: 'gmail_create_filter',
+		title: 'Create Gmail filter',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true),
+	)]
+	public function createFilter(
+		string $from = '',
+		string $to = '',
+		string $subject = '',
+		string $query = '',
+		string $negatedQuery = '',
+		#[Schema(items: ['type' => 'string'])]
+		array $addLabelIds = [],
+		#[Schema(items: ['type' => 'string'])]
+		array $removeLabelIds = [],
+	): array
+	{
+		return ['filterId' => $this->getManager()->createFilter(
+			['from' => $from, 'to' => $to, 'subject' => $subject, 'query' => $query, 'negatedQuery' => $negatedQuery],
+			$addLabelIds ? self::validateLabelIds($addLabelIds) : [],
+			$removeLabelIds ? self::validateLabelIds($removeLabelIds) : [],
+		)];
+	}
+
+
+	/**
+	 * Delete a Gmail filter (irreversible). Mail it already processed keeps its labels.
+	 * @param string $filterId  Filter ID from gmail_list_filters
+	 * @return array{deleted: string}
+	 */
+	#[Access(AccessLevel::Write)]
+	#[McpTool(
+		name: 'gmail_delete_filter',
+		title: 'Delete Gmail filter',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
+	)]
+	public function deleteFilter(string $filterId): array
+	{
+		$this->getManager()->deleteFilter($filterId);
+		return ['deleted' => $filterId];
 	}
 
 

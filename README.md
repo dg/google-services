@@ -2,7 +2,7 @@
 
 Ergonomic PHP wrappers over the official `google/apiclient` for **Gmail, Calendar, Meet and Google Slides**, plus a single-user **MCP server** (stdio) that exposes those operations as tools to Claude and other MCP clients.
 
-- **Gmail** – search threads, read bodies (with charset/RFC 2047 decoding and HTML→text), draft / update / send / reply (to the last or a chosen message of a thread), labels, attachments (sandboxed), archive, trash; bulk label changes and trashing by a query, newsletter senders and one-click unsubscribing.
+- **Gmail** – search threads, read bodies (with charset/RFC 2047 decoding and HTML→text), draft / update / send / reply (to the last or a chosen message of a thread), labels, attachments (sandboxed), archive, trash; bulk label changes and trashing by a query, newsletter senders and one-click unsubscribing, filters.
 - **Calendar** – list events and calendars, create events (with Meet links, recurrence, reminders), manage attendees.
 - **Meet** – create standalone meeting spaces.
 - **Slides** – read a deck, edit text while preserving inline formatting, style runs, add/duplicate/move/hide slides, and add text boxes.
@@ -27,6 +27,10 @@ composer install
    ```
 
    This writes `demo/tokens/token.json`. Tokens auto-refresh from then on. **Re-run this whenever the required scope list changes** — tool calls against a token that is missing a scope fail with a clear message.
+
+The flow also asks for one optional scope, `gmail.settings.basic`, which only `gmail_create_filter` and
+`gmail_delete_filter` need. A token issued without it keeps working for everything else; those two tools
+then fail with a message telling you to re-run the authorization.
 
 > **Upgrading an existing install:** the server now requests the full `Calendar` scope (for
 > `calendar_create_event`) instead of read-only. An existing `token.json` granted only
@@ -54,7 +58,7 @@ Configuration is via environment variables (an MCP host passes them through its 
 Every tool has an access level, and each level includes the lower ones:
 
 - **read** – only reads (search, get, list),
-- **write** – changes in your own account nobody else sees (drafts, labels, archive/trash, slide edits, events without guests),
+- **write** – changes in your own account nobody else sees (drafts, labels, filters, archive/trash, slide edits, events without guests),
 - **send** – something reaches third parties (`gmail_send_draft`, `gmail_send_reply`, `gmail_unsubscribe`, `calendar_add_attendees`).
 
 `GOOGLE_TOOLS` is a comma-separated list of rules applied left to right, starting from nothing:

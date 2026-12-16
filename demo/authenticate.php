@@ -7,4 +7,4 @@ require __DIR__ . '/bootstrap.php';
 // add Authorized redirect URI to oauth2callback.php
 // save secret token to ./tokens/secret.json
 
-googleAuthenticate();
+googleAuthenticate(requireOptional: true);

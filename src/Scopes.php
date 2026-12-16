@@ -23,6 +23,15 @@ final class Scopes
 		'slides' => Slides::PRESENTATIONS,
 	];
 
+	/**
+	 * Scope a single tool needs beyond that of its service. The demo authorization requests it, but nothing
+	 * requires it: a token without it keeps serving all other tools and only these ones fail.
+	 */
+	public const Optional = [
+		'gmail_create_filter' => Gmail::GMAIL_SETTINGS_BASIC,
+		'gmail_delete_filter' => Gmail::GMAIL_SETTINGS_BASIC,
+	];
+
 
 	/**
 	 * @param  list<string>  $services
@@ -31,5 +40,15 @@ final class Scopes
 	public static function forServices(array $services): array
 	{
 		return array_values(array_intersect_key(self::Services, array_flip($services)));
+	}
+
+
+	/**
+	 * @param  list<string>  $toolNames
+	 * @return list<string>
+	 */
+	public static function optionalForTools(array $toolNames): array
+	{
+		return array_values(array_unique(array_intersect_key(self::Optional, array_flip($toolNames))));
 	}
 }

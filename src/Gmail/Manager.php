@@ -2,6 +2,7 @@
 
 namespace DG\Google\Gmail;
 
+use DG\Google\AuthException;
 use Google\Service\{Exception as GoogleException, Gmail};
 use GuzzleHttp\Exception\GuzzleException;
 use Nette\Mail\{HtmlComposer, Message as MailMessage};
@@ -331,6 +332,21 @@ class Manager
 
 
 	/**
+	 * Creates a user label; a slash in the name nests it under another one.
+	 * @return string  label ID
+	 */
+	public function createLabel(string $name): string
+	{
+		if (trim($name) === '') {
+			throw new \InvalidArgumentException('Label name must not be empty.');
+		}
+		$label = new Gmail\Label;
+		$label->setName(trim($name));
+		return $this->service->users_labels->create($this->userId, $label)->getId();
+	}
+
+
+	/**
 	 * @param string[] $add
 	 * @param string[] $remove
 	 */
@@ -585,6 +601,98 @@ class Manager
 	private static function getDate(Gmail\Message $message): \DateTimeImmutable
 	{
 		return (new \DateTimeImmutable)->setTimestamp(intdiv((int) $message->getInternalDate(), 1000));
+	}
+
+
+	/**
+	 * Returns filters with their criteria as Gmail names them; a criterion not set is left out.
+	 * @return list<array{filterId: string, criteria: array<string, mixed>, addLabelIds: list<string>, removeLabelIds: list<string>, forward: ?string}>
+	 */
+	public function listFilters(): array
+	{
+		$response = $this->explainMissingScope(
+			fn() => $this->service->users_settings_filters->listUsersSettingsFilters($this->userId),
+		);
+		$result = [];
+		foreach ($response->getFilter() ?: [] as $filter) {
+			$data = json_decode(json_encode($filter->toSimpleObject(), JSON_THROW_ON_ERROR), associative: true);
+			$result[] = [
+				'filterId' => $filter->getId(),
+				'criteria' => $data['criteria'] ?? [],
+				'addLabelIds' => $data['action']['addLabelIds'] ?? [],
+				'removeLabelIds' => $data['action']['removeLabelIds'] ?? [],
+				'forward' => $data['action']['forward'] ?? null,
+			];
+		}
+		return $result;
+	}
+
+
+	/**
+	 * Creates a filter that changes labels of the mail arriving from now on.
+	 * @param array{from?: string, to?: string, subject?: string, query?: string, negatedQuery?: string} $criteria
+	 * @param string[] $addLabelIds
+	 * @param string[] $removeLabelIds
+	 * @return string  filter ID
+	 */
+	public function createFilter(array $criteria, array $addLabelIds = [], array $removeLabelIds = []): string
+	{
+		$criteria = array_filter($criteria, fn(string $value) => trim($value) !== '');
+		if (!array_diff_key($criteria, ['negatedQuery' => true])) {
+			throw new \InvalidArgumentException('A filter needs from, to, subject or query; negatedQuery alone would match nearly all mail.');
+		} elseif (!$addLabelIds && !$removeLabelIds) {
+			throw new \InvalidArgumentException('A filter needs a label to add or remove.');
+		}
+
+		$action = new Gmail\FilterAction;
+		if ($addLabelIds) {
+			$action->setAddLabelIds($addLabelIds);
+		}
+		if ($removeLabelIds) {
+			$action->setRemoveLabelIds($removeLabelIds);
+		}
+		$filter = new Gmail\Filter;
+		$filter->setCriteria(new Gmail\FilterCriteria($criteria));
+		$filter->setAction($action);
+		return $this->explainMissingScope(
+			fn() => $this->service->users_settings_filters->create($this->userId, $filter)->getId(),
+		);
+	}
+
+
+	public function deleteFilter(string $filterId): void
+	{
+		$this->explainMissingScope(
+			fn() => $this->service->users_settings_filters->delete($this->userId, $filterId),
+		);
+	}
+
+
+	/**
+	 * Runs a request needing the optional scope of filters. Authentication does not insist on that scope,
+	 * so a token without it fails only here.
+	 * @template T
+	 * @param  \Closure(): T  $request
+	 * @return T
+	 */
+	private function explainMissingScope(\Closure $request): mixed
+	{
+		try {
+			return $request();
+		} catch (GoogleException $e) {
+			$missing = $e->getCode() === 403 && (
+				($e->getErrors()[0]['reason'] ?? null) === 'insufficientPermissions'
+				|| str_contains($e->getMessage(), 'ACCESS_TOKEN_SCOPE_INSUFFICIENT')
+			);
+			throw $missing
+				? new AuthException(
+					'Gmail filters need the scope ' . Gmail::GMAIL_SETTINGS_BASIC
+					. ', which the stored token does not have; re-run `php demo/authenticate.php` to grant it.',
+					0,
+					$e,
+				)
+				: $e;
+		}
 	}
 
 

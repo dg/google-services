@@ -22,13 +22,17 @@ Assert::same([
 	'gmail_archive_thread',
 	'gmail_create_draft',
 	'gmail_create_draft_reply',
+	'gmail_create_filter',
+	'gmail_create_label',
 	'gmail_delete_draft',
+	'gmail_delete_filter',
 	'gmail_get_attachment',
 	'gmail_get_thread',
 	'gmail_label_message',
 	'gmail_label_thread',
 	'gmail_list_attachments',
 	'gmail_list_drafts',
+	'gmail_list_filters',
 	'gmail_list_labels',
 	'gmail_list_subscriptions',
 	'gmail_modify_messages',
@@ -123,7 +127,7 @@ Assert::same([
 ], $annotations['gmail_delete_draft']);
 
 
-foreach (['gmail_modify_messages', 'gmail_trash_messages', 'gmail_unsubscribe'] as $name) {
+foreach (['gmail_modify_messages', 'gmail_trash_messages', 'gmail_unsubscribe', 'gmail_delete_filter'] as $name) {
 	Assert::same([
 		'readOnlyHint' => false,
 		'destructiveHint' => true,
@@ -139,6 +143,13 @@ foreach (['gmail_modify_messages', 'gmail_trash_messages'] as $name) {
 	Assert::true($schema['properties']['dryRun']['default']);
 	Assert::same(0, $schema['properties']['expectedCount']['minimum']);
 }
+
+
+// a filter must not be able to forward mail
+Assert::same(
+	['from', 'to', 'subject', 'query', 'negatedQuery', 'addLabelIds', 'removeLabelIds'],
+	array_keys($tools['gmail_create_filter']->tool->inputSchema['properties']),
+);
 
 
 // attachments parameter is a typed array of objects, not a JSON string
@@ -195,6 +206,7 @@ Assert::same(
 		'gmail_get_thread',
 		'gmail_list_attachments',
 		'gmail_list_drafts',
+		'gmail_list_filters',
 		'gmail_list_labels',
 		'gmail_list_subscriptions',
 		'gmail_search_threads',
