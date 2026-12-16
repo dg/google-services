@@ -38,6 +38,7 @@ only the selected ones. Security-relevant, non-local design choices:
   bare service means up to `write`, and a `*` pattern skips send-level tools. A tool
   must therefore not hide a send behind a parameter; that is why
   `calendar_create_event` has no attendees (guests go through `calendar_add_attendees`).
+  `gmail_unsubscribe` is a send too: it contacts the sender's server.
 - **A bulk tool previews by default.** `gmail_modify_messages` and `gmail_trash_messages`
   have `dryRun = true`, and the real run requires `expectedCount` from the dry run, so a
   query wider than the model thought changes nothing.

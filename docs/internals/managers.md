@@ -60,6 +60,22 @@ user, which a long paged run exhausts. Both arrive as 429, or 403 with `rateLimi
 - **Trash is the label `TRASH`.** Permanent deletion (`batchDelete`) is left out; it would also need the scope
   `https://mail.google.com/`.
 
+## Gmail: unsubscribing
+
+`Unsubscriber` decides from `List-Unsubscribe`, `List-Unsubscribe-Post` and `Authentication-Results`, all of which
+may be forged, so:
+
+- Only the one-click POST of RFC 8058 is performed. Links and `mailto:` are left to the user.
+- `dkim=pass` counts only from the **topmost** `Authentication-Results`, and only when it is by `mx.google.com`; a sender can put
+  its own one lower. `indexHeaders` keeps the last header of a name, so it must not be used here.
+- The whole URL is matched by one expression (https, default port, host name of public DNS), which leaves no room for
+  the HTTP client to read a different host. The host must resolve to public addresses only and the connection is
+  pinned to the checked one (`CURLOPT_RESOLVE`, no proxy), so a second DNS answer cannot redirect it inside the network.
+- The URL carries a personal token: it never gets into a result or an exception, which is why the Guzzle exception
+  is not even attached as the previous one.
+- `listSubscriptions` reports the latest message that **offers** a way, not simply the latest: a shop sends receipts
+  without the header from the same address as its newsletter.
+
 ## Slides: a UTF-16 diff engine
 
 `Slides\Manager` carries a non-trivial, testable diff core worth its own attention:

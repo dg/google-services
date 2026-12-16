@@ -85,6 +85,8 @@ composer phpstan
   none of 20 or fewer). `Manager::fetchBatch()` sends ten at a time and asks again for the
   refused ones. Single requests are repeated by the official client (`Authenticator::RetryConfig`),
   only when refused by a rate limit, never after 5xx: a repeated send could mail twice.
+- **Unsubscribe headers are hostile and the URL is secret:** `Unsubscriber` posts only to a checked and
+  pinned public host, and the URL never gets into a result or an exception. See `managers.md`.
 - **Slides `setShapeText` is a UTF-16 diff engine** that preserves inline formatting
   (trailing-newline reconciliation, non-BMP chars = 2 units); `revisionId` gives
   optimistic locking; `\v` soft breaks are decoded in the MCP layer only.

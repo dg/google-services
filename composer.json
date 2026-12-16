@@ -13,6 +13,7 @@
 		"php": ">=8.2",
         "google/apiclient": "^2.18",
         "guzzlehttp/guzzle": "^7.8.2 || ^8.0",
+        "guzzlehttp/psr7": "^2.6.3 || ^3.0",
         "mcp/sdk": "^0.10",
         "symfony/finder": "^7.0 || ^8.0",
 		"nette/mail": "^4.1",

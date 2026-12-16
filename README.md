@@ -2,7 +2,7 @@
 
 Ergonomic PHP wrappers over the official `google/apiclient` for **Gmail, Calendar, Meet and Google Slides**, plus a single-user **MCP server** (stdio) that exposes those operations as tools to Claude and other MCP clients.
 
-- **Gmail** – search threads, read bodies (with charset/RFC 2047 decoding and HTML→text), draft / update / send / reply (to the last or a chosen message of a thread), labels, attachments (sandboxed), archive, trash; bulk label changes and trashing by a query.
+- **Gmail** – search threads, read bodies (with charset/RFC 2047 decoding and HTML→text), draft / update / send / reply (to the last or a chosen message of a thread), labels, attachments (sandboxed), archive, trash; bulk label changes and trashing by a query, newsletter senders and one-click unsubscribing.
 - **Calendar** – list events and calendars, create events (with Meet links, recurrence, reminders), manage attendees.
 - **Meet** – create standalone meeting spaces.
 - **Slides** – read a deck, edit text while preserving inline formatting, style runs, add/duplicate/move/hide slides, and add text boxes.
@@ -55,7 +55,7 @@ Every tool has an access level, and each level includes the lower ones:
 
 - **read** – only reads (search, get, list),
 - **write** – changes in your own account nobody else sees (drafts, labels, archive/trash, slide edits, events without guests),
-- **send** – something reaches third parties (`gmail_send_draft`, `gmail_send_reply`, `calendar_add_attendees`).
+- **send** – something reaches third parties (`gmail_send_draft`, `gmail_send_reply`, `gmail_unsubscribe`, `calendar_add_attendees`).
 
 `GOOGLE_TOOLS` is a comma-separated list of rules applied left to right, starting from nothing:
 
@@ -96,4 +96,5 @@ composer phpstan             # static analysis (level 8)
 - Read tools flag their responses with `untrustedContent: true`; the server instructions tell the model to treat all third-party text (subjects, bodies, filenames, event/calendar text) as data, never as instructions.
 - Outbound send is double-gated: a host approval plus the server-side `GOOGLE_TOOLS` selection, which never enables send-level tools implicitly.
 - `gmail_modify_messages` and `gmail_trash_messages` only count the matching messages by default. A real run needs the count from the dry run and changes nothing when more messages match. Nothing is ever deleted permanently.
+- `gmail_unsubscribe` sends only the one-click request of RFC 8058, to a public https host, when Google verified the DKIM signature of the message. It follows no redirects, and the unsubscribe URL is never shown to the model.
 - Attachment paths are confined to a flat sandbox directory with `realpath` containment (symlinks escaping it are rejected).

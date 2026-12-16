@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 
-use DG\Google\Gmail\Manager;
+use DG\Google\Gmail\{Manager, Unsubscriber};
 use Google\Service\Gmail;
 use GuzzleHttp\Client as HttpClient;
 use GuzzleHttp\Promise\{Create, PromiseInterface};
@@ -33,14 +33,16 @@ class GmailServer
 	}
 
 
-	public function createManager(): Manager
+	public function createManager(?Unsubscriber $unsubscriber = null): Manager
 	{
 		$client = new Google\Client;
 		$client->setHttpClient(new HttpClient([
 			'http_errors' => false,
 			'handler' => fn(RequestInterface $request): PromiseInterface => Create::promiseFor($this->handle($request)),
 		]));
-		return new Manager(new Gmail($client));
+		return new Manager(new Gmail($client), unsubscriber: $unsubscriber ?? new Unsubscriber(new HttpClient([
+			'handler' => fn() => throw new LogicException('Unexpected request to a third party.'),
+		])));
 	}
 
 

@@ -32,6 +32,7 @@ class Manager
 	public function __construct(
 		private readonly Gmail $service,
 		private readonly string $userId = 'me',
+		private readonly Unsubscriber $unsubscriber = new Unsubscriber,
 	) {
 	}
 
@@ -452,6 +453,80 @@ class Manager
 	public function trashMessages(string $query, int $expectedCount): int
 	{
 		return $this->modifyMessages($query, $expectedCount, add: ['TRASH']);
+	}
+
+
+	/**
+	 * Groups messages matching the query by sender, the most frequent first, and finds how to unsubscribe from each.
+	 * `messageId` is the latest message offering a way to unsubscribe, or the latest one when none does.
+	 * With `limitReached` more than $maxMessages match and only the newest ones were scanned.
+	 * @return array{scannedCount: int, limitReached: bool, senders: list<array{sender: Recipient, messageCount: int, unreadCount: int, lastDate: \DateTimeImmutable, messageId: string, unsubscribe: string, host: ?string}>}
+	 */
+	public function listSubscriptions(string $query, int $maxMessages = 500): array
+	{
+		[$ids, $limitReached] = $this->findMessageIds($query, $maxMessages);
+		$messages = $this->fetchMessageHeaders($ids, ['From', ...Unsubscriber::Headers]);
+		return [
+			'scannedCount' => count($messages),
+			'limitReached' => $limitReached,
+			'senders' => self::groupBySender($messages),
+		];
+	}
+
+
+	/**
+	 * @param  Gmail\Message[]  $messages
+	 * @return list<array{sender: Recipient, messageCount: int, unreadCount: int, lastDate: \DateTimeImmutable, messageId: string, unsubscribe: string, host: ?string}>
+	 */
+	private static function groupBySender(array $messages): array
+	{
+		usort($messages, fn($a, $b) => (int) $b->getInternalDate() <=> (int) $a->getInternalDate());
+		$groups = [];
+		foreach ($messages as $message) {
+			$headers = $message->getPayload()->getHeaders();
+			$sender = self::splitAddressList(self::indexHeaders($headers)['from'] ?? '')[0] ?? new Recipient('');
+			$group = &$groups[strtolower($sender->email)];
+			$group ??= [
+				'sender' => $sender,
+				'messageCount' => 0,
+				'unreadCount' => 0,
+				'lastDate' => self::getDate($message),
+				'messageId' => $message->getId(),
+				'unsubscribe' => Unsubscriber::None,
+				'host' => null,
+			];
+			$group['messageCount']++;
+			$group['unreadCount'] += (int) in_array('UNREAD', $message->getLabelIds() ?: [], true);
+			if ($group['unsubscribe'] === Unsubscriber::None) {
+				$way = Unsubscriber::findWay($headers);
+				if ($way['unsubscribe'] !== Unsubscriber::None) {
+					$group = ['messageId' => $message->getId()] + $way + $group;
+				}
+			}
+			unset($group);
+		}
+		usort($groups, fn($a, $b) => $b['messageCount'] <=> $a['messageCount']);
+		return $groups;
+	}
+
+
+	/**
+	 * Unsubscribes from the mailing the message belongs to by the one-click way, the only one that needs
+	 * neither a web page nor sending a mail.
+	 * @return array{sender: Recipient, host: string}  host that accepted the request
+	 */
+	public function unsubscribe(string $messageId): array
+	{
+		$message = $this->service->users_messages->get($this->userId, $messageId, [
+			'format' => 'metadata',
+			'metadataHeaders' => ['From', ...Unsubscriber::Headers],
+		]);
+		$headers = $message->getPayload()->getHeaders();
+		$host = $this->unsubscriber->unsubscribe($headers);
+		return [
+			'sender' => self::splitAddressList(self::indexHeaders($headers)['from'] ?? '')[0] ?? new Recipient(''),
+			'host' => $host,
+		];
 	}
 
 
