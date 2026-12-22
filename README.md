@@ -3,7 +3,7 @@
 Ergonomic PHP wrappers over the official `google/apiclient` for **Gmail, Calendar, Meet and Google Slides**, plus a single-user **MCP server** (stdio) that exposes those operations as tools to Claude and other MCP clients.
 
 - **Gmail** – search threads, read bodies (with charset/RFC 2047 decoding and HTML→text), draft / update / send / reply (to the last or a chosen message of a thread), labels, attachments (sandboxed), archive, trash; bulk label changes and trashing by a query, newsletter senders and one-click unsubscribing, filters.
-- **Calendar** – list events and calendars, create events (with Meet links, recurrence, reminders), manage attendees.
+- **Calendar** – list events and calendars, create events (with Meet links, recurrence, reminders), change their time and description, manage attendees.
 - **Meet** – create standalone meeting spaces.
 - **Slides** – read a deck, edit text while preserving inline formatting, style runs, add/duplicate/move/hide slides, and add text boxes.
 

@@ -19,6 +19,7 @@ Assert::same([
 	'calendar_list_events',
 	'calendar_remove_attendees',
 	'calendar_update_event_description',
+	'calendar_update_event_time',
 	'gmail_archive_thread',
 	'gmail_create_draft',
 	'gmail_create_draft_reply',

@@ -252,6 +252,48 @@ class McpTools
 
 
 	/**
+	 * Change the start and/or end of a timed event (no notifications are sent). An omitted bound stays
+	 * as it is, so moving an event without changing its length takes both. Not for all-day events.
+	 * @param string $eventId  Event to modify (from calendar_list_events)
+	 * @param ?string $start  New start time (ISO 8601); null = keep
+	 * @param ?string $end  New end time (ISO 8601); null = keep
+	 * @param ?string $timeZone  IANA time zone applied to start/end when they carry no offset; null = server default
+	 * @param string $calendarId  Calendar the event lives on
+	 * @return array{untrustedContent: true, event: array<string, mixed>}
+	 */
+	#[Access(AccessLevel::Write)]
+	#[McpTool(
+		name: 'calendar_update_event_time',
+		title: 'Update event time',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
+	)]
+	public function updateEventTime(
+		string $eventId,
+		?string $start = null,
+		?string $end = null,
+		?string $timeZone = null,
+		string $calendarId = 'primary',
+	): array
+	{
+		if ($start === null && $end === null) {
+			throw new \InvalidArgumentException('Pass start, end or both.');
+		}
+
+		$tz = $timeZone !== null ? new \DateTimeZone($timeZone) : null;
+		$updated = $this->getManager()->updateTime(
+			$eventId,
+			$start !== null ? self::parseRequiredTime($start, 'start', $tz) : null,
+			$end !== null ? self::parseRequiredTime($end, 'end', $tz) : null,
+			$calendarId,
+		);
+		return [
+			'untrustedContent' => true,
+			'event' => self::event($updated),
+		];
+	}
+
+
+	/**
 	 * Replace an event's description (no notifications are sent).
 	 * @param string $eventId  Event to modify
 	 * @param string $description  New description text

@@ -257,6 +257,27 @@ class Manager
 	}
 
 
+	/** Changes the start and/or end of a timed event; null keeps the bound as it is. */
+	public function updateTime(
+		string $eventId,
+		?\DateTimeInterface $start = null,
+		?\DateTimeInterface $end = null,
+		?string $calendarId = null,
+	): GoogleEvent
+	{
+		$patch = new GoogleEvent;
+		if ($start !== null) {
+			$patch->setStart(self::eventDateTime($start));
+		}
+		if ($end !== null) {
+			$patch->setEnd(self::eventDateTime($end));
+		}
+		return $this->service->events->patch($calendarId ?? $this->calendarId, $eventId, $patch, [
+			'sendUpdates' => 'none',
+		]);
+	}
+
+
 	public function updateDescription(string $eventId, string $description, ?string $calendarId = null): void
 	{
 		$patch = new GoogleEvent;
