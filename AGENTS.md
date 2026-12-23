@@ -22,7 +22,7 @@ ergonomic layer over the official `google/apiclient`. It also ships an **MCP ser
 as tools to Claude and other MCP clients.
 
 - **PHP Version**: 8.2 - 8.5
-- **Package**: `dg/google` (namespace `DG\Google`)
+- **Package**: `dg/google-services` (namespace `DG\Google`)
 
 ## Essential Commands
 

@@ -7,7 +7,7 @@ Ergonomic PHP wrappers over the official `google/apiclient` for **Gmail, Calenda
 - **Meet** – create standalone meeting spaces.
 - **Slides** – read a deck, edit text while preserving inline formatting, style runs, add/duplicate/move/hide slides, and add text boxes.
 
-Requires PHP 8.2–8.5. See `CLAUDE.md` for the detailed architecture notes.
+Requires PHP 8.2–8.5. See `AGENTS.md` for the detailed architecture notes.
 
 ## Installation
 
