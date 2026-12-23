@@ -15,6 +15,11 @@ Requires PHP 8.2–8.5. See `AGENTS.md` for the detailed architecture notes.
 composer install
 ```
 
+## Supported Versions
+
+Version **1.5** is supported. Versions 1.4 and older have reached their end of support
+and receive no further fixes.
+
 ## OAuth setup (one-time)
 
 1. In the [Google Cloud Console](https://console.cloud.google.com/apis/credentials) create an **OAuth 2.0 Client** (type "Web application").
