@@ -3,6 +3,7 @@
 	"description": "📬 Google Services: ergonomic PHP wrappers for Gmail, Calendar, Meet and Slides over the official API client, plus an MCP server that gives them to Claude and other AI assistants.",
 	"keywords": ["google api", "gmail", "google calendar", "google meet", "google slides", "mcp", "ai"],
 	"type": "library",
+	"license": "MIT",
 	"authors": [
 		{
 			"name": "David Grudl",
