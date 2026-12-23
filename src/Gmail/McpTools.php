@@ -183,7 +183,6 @@ class McpTools
 	 *
 	 * Pagination: when more results exist, the response carries a non-null `nextPageToken`.
 	 * Pass it back as `pageToken` to fetch the next page (same query, same pageSize).
-	 *
 	 * @param string $query  Gmail search query
 	 * @param int $pageSize  Max threads per page (1..100)
 	 * @param ?string $pageToken  Token from a previous response's nextPageToken; null for the first page
@@ -244,7 +243,6 @@ class McpTools
 	 * message, `plaintextBody` is derived from the HTML (tags stripped, entities decoded) and
 	 * `plaintextDerivedFromHtml` is true, so you get a readable body without a second
 	 * includeHtml=true call; pass includeHtml=true only when you need the exact HTML markup.
-	 *
 	 * @param string $threadId  Thread ID returned by gmail_search_threads
 	 * @param bool $includeHtml  Include text/html bodies in addition to plaintext
 	 * @param int $maxMessages  Max number of (most recent) messages to return (1..200)
@@ -313,7 +311,6 @@ class McpTools
 	 *
 	 * No pagination: a typical mailbox holds only a handful of drafts and Gmail caps
 	 * the underlying call at 500, so a single response is enough.
-	 *
 	 * @param string $query  Gmail search query (e.g. "to:foo@bar.cz"); empty string lists all drafts
 	 * @return array{untrustedContent: true, drafts: list<array<string, mixed>>}
 	 */
@@ -349,7 +346,6 @@ class McpTools
 	 * List all attachments across every message in a thread. Returns lightweight
 	 * metadata only; filenames are third-party data, hence the untrustedContent flag.
 	 * Use gmail_get_attachment to download a specific attachment by ID.
-	 *
 	 * @param string $threadId  Thread to inspect
 	 * @return array{untrustedContent: true, threadId: string, attachments: list<array{messageId: string, attachmentId: string, filename: string, mimeType: string, sizeBytes: int}>}
 	 */
@@ -394,7 +390,6 @@ class McpTools
 	 * The sandbox is a transit zone — the model is expected to act on the file (read it,
 	 * re-attach it to an outgoing draft, instruct the user to move it elsewhere) rather
 	 * than treat the auto-generated filename as a permanent name.
-	 *
 	 * @param string $messageId  Message containing the attachment (from gmail_list_attachments)
 	 * @param string $attachmentId  Attachment ID (from gmail_list_attachments)
 	 * @return array{savedPath: string, bytes: int}
@@ -419,7 +414,6 @@ class McpTools
 	 * Create a draft reply attached to an existing thread. Subject, To, Cc, In-Reply-To
 	 * and References are auto-derived from the last message in the thread, or from messageId.
 	 * Your own address is removed from Cc to avoid replying to yourself.
-	 *
 	 * @param string $threadId  Thread to reply into
 	 * @param string $body  Plain-text body. Do NOT include quoted history; the thread shows it.
 	 * @param mixed[] $attachments  Files to attach. Each {filename, path}; paths are plain filenames inside GOOGLE_FILES_DIR.
@@ -450,7 +444,6 @@ class McpTools
 
 	/**
 	 * Create a standalone draft (new email, not tied to any existing thread).
-	 *
 	 * @param list<string> $to  One or more recipient email addresses (must contain at least one)
 	 * @param string $subject  Email subject
 	 * @param string $body  Plain-text body (also the text/plain alternative when htmlBody is given)
@@ -500,7 +493,6 @@ class McpTools
 	 * are all replaced). Use this to revise a draft created via gmail_create_draft instead of deleting
 	 * and recreating it. For a reply draft (one attached to a thread) use gmail_update_draft_reply,
 	 * which preserves the thread linkage and reply headers.
-	 *
 	 * @param string $draftId  Draft ID returned by gmail_create_draft / gmail_list_drafts
 	 * @param list<string> $to  One or more recipient email addresses (must contain at least one)
 	 * @param string $subject  Email subject
@@ -552,7 +544,6 @@ class McpTools
 	 * Subject, To, Cc, In-Reply-To and References are re-derived from the message the draft answers (or from
 	 * messageId), just like gmail_create_draft_reply, so the draft stays a correct reply. Use this to revise
 	 * a reply draft instead of deleting and recreating it.
-	 *
 	 * @param string $draftId  Draft ID returned by gmail_create_draft_reply / gmail_list_drafts
 	 * @param string $threadId  Thread the draft replies into (from gmail_list_drafts)
 	 * @param string $body  Plain-text body. Do NOT include quoted history; the thread shows it.
@@ -591,7 +582,6 @@ class McpTools
 	/**
 	 * Send an existing draft (created earlier via gmail_create_draft or gmail_create_draft_reply).
 	 * Prefer this over gmail_send_reply when the user should review the draft first.
-	 *
 	 * @param string $draftId  Draft ID returned by gmail_create_draft*
 	 * @return array{messageId: string}
 	 */
@@ -610,7 +600,6 @@ class McpTools
 	/**
 	 * Delete a draft (irreversible). Use when a draft created via gmail_create_draft*
 	 * is no longer wanted and should be discarded instead of sent.
-	 *
 	 * @param string $draftId  Draft ID returned by gmail_create_draft*
 	 * @return array{deleted: string}
 	 */
@@ -631,7 +620,6 @@ class McpTools
 	 * Send a reply into an existing thread immediately (no draft stage). Same header
 	 * auto-derivation as gmail_create_draft_reply. Prefer the create-draft + send-draft
 	 * flow when the user has not explicitly approved sending.
-	 *
 	 * @param string $threadId  Thread to reply into
 	 * @param string $body  Plain-text body
 	 * @param mixed[] $attachments  Files to attach. Each {filename, path}; paths are plain filenames inside GOOGLE_FILES_DIR.
@@ -668,7 +656,6 @@ class McpTools
 	 * The thread stays in All Mail and can be found via search. Reversible: re-add the
 	 * INBOX label via gmail_label_thread to restore. Marked destructive so hosts surface
 	 * a confirmation prompt — archiving is user-visible inbox state, not a purely additive op.
-	 *
 	 * @param string $threadId  Thread to archive
 	 * @return array{archived: string}
 	 */
@@ -689,7 +676,6 @@ class McpTools
 	 * Move a thread to Trash. Recoverable: Gmail keeps trashed mail for about 30 days (restore with
 	 * gmail_untrash_thread) before purging it. Prefer this over gmail_archive_thread when the intent is
 	 * to discard the thread, not just remove it from the inbox. Marked destructive so hosts confirm.
-	 *
 	 * @param string $threadId  Thread to trash
 	 * @return array{trashed: string}
 	 */
@@ -709,7 +695,6 @@ class McpTools
 	/**
 	 * Restore a thread from Trash (undo of gmail_trash_thread). The thread returns to wherever its
 	 * labels place it (e.g. the inbox if it still carries INBOX).
-	 *
 	 * @param string $threadId  Thread to restore from Trash
 	 * @return array{untrashed: string}
 	 */
@@ -729,7 +714,6 @@ class McpTools
 	/**
 	 * List all Gmail labels for the user (system labels like INBOX/SENT and user-defined).
 	 * Returns id, name and type for each. Use the IDs with gmail_label_thread / gmail_unlabel_thread.
-	 *
 	 * @return list<array{id: string, name: string, type: string}>
 	 */
 	#[Access(AccessLevel::Read)]
@@ -746,7 +730,6 @@ class McpTools
 
 	/**
 	 * Add one or more labels to a thread.
-	 *
 	 * @param string $threadId  Thread to label
 	 * @param list<string> $labelIds  Label IDs to add (look them up via gmail_list_labels)
 	 * @return array{threadId: string, added: list<string>}
@@ -771,7 +754,6 @@ class McpTools
 
 	/**
 	 * Remove one or more labels from a thread.
-	 *
 	 * @param string $threadId  Thread to unlabel
 	 * @param list<string> $labelIds  Label IDs to remove
 	 * @return array{threadId: string, removed: list<string>}
@@ -798,7 +780,6 @@ class McpTools
 	 * Add one or more labels to a single message (not the whole thread).
 	 * Use this when only one message in a longer thread should carry the label;
 	 * for whole-thread labelling prefer gmail_label_thread.
-	 *
 	 * @param string $messageId  Message to label (from gmail_get_thread)
 	 * @param list<string> $labelIds  Label IDs to add (look them up via gmail_list_labels)
 	 * @return array{messageId: string, added: list<string>}
@@ -823,7 +804,6 @@ class McpTools
 
 	/**
 	 * Remove one or more labels from a single message (not the whole thread).
-	 *
 	 * @param string $messageId  Message to unlabel
 	 * @param list<string> $labelIds  Label IDs to remove
 	 * @return array{messageId: string, removed: list<string>}
@@ -871,7 +851,6 @@ class McpTools
 	 * so a non-empty attachments[] requires GOOGLE_FILES_DIR to be configured. The total-size
 	 * cap is enforced inside Gmail\Manager, so the library itself protects callers that bypass
 	 * this MCP boundary.
-	 *
 	 * @param mixed[] $attachments
 	 * @return list<array{filename: string, path: string}>
 	 */

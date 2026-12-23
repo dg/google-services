@@ -28,7 +28,6 @@ class Manager
 	 * Lightweight search over threads (same query syntax as Gmail web UI).
 	 * Returns metadata of the latest message in each thread and the senders still awaiting a reply;
 	 * does NOT fetch full bodies. Pass `nextPageToken` from a previous response back as `$pageToken` to continue.
-	 *
 	 * @return array{threads: list<array{threadId: string, subject: string, sender: Recipient, date: \DateTimeImmutable, snippet: string, messageCount: int, labelIds: string[], awaitingReplyFrom: list<Recipient>}>, nextPageToken: ?string}
 	 */
 	public function searchThreads(string $query, int $pageSize = 20, ?string $pageToken = null): array
@@ -93,7 +92,6 @@ class Manager
 	/**
 	 * Senders of messages that no later message of mine addresses in To or Cc. A thread of replies
 	 * to a BCC mass mail holds several of them, while the search shows only the last one.
-	 *
 	 * @param  Gmail\Message[]  $messages  in thread order
 	 * @return list<Recipient>
 	 */
@@ -123,7 +121,6 @@ class Manager
 	 *
 	 * No pagination: Gmail's drafts.list caps at 500 per call and a typical mailbox
 	 * holds at most a handful, so a single call is enough.
-	 *
 	 * @return list<array{draftId: string, messageId: string, threadId: string, subject: string, to: list<string>, date: \DateTimeImmutable, snippet: string}>
 	 */
 	public function listDrafts(string $query = ''): array
@@ -198,7 +195,6 @@ class Manager
 	/**
 	 * Saves a built MailMessage as a Gmail draft. Pass $threadId to attach the draft
 	 * to an existing thread (e.g. a reply); leave null for a standalone draft.
-	 *
 	 * @return string  draft ID
 	 */
 	public function saveDraft(MailMessage $mail, ?string $threadId = null): string
@@ -254,7 +250,6 @@ class Manager
 
 	/**
 	 * Sends an existing draft.
-	 *
 	 * @return string  message ID of the sent message
 	 */
 	public function sendDraft(string $draftId): string
@@ -284,7 +279,6 @@ class Manager
 
 	/**
 	 * Sends a reply into the thread immediately, answering the message $messageId (default the last one).
-	 *
 	 * @param list<array{filename: string, path: string}> $attachments
 	 * @return string  message ID
 	 */
@@ -383,7 +377,6 @@ class Manager
 	 * Builds a Nette\Mail\Message reply for the given thread: subject (Re: prefix),
 	 * To/Cc, In-Reply-To and References are derived from the message $messageId, or from
 	 * the last message when null; the user's own address is stripped from Cc.
-	 *
 	 * @param list<array{filename: string, path: string}> $attachments
 	 */
 	public function createReplyMessage(
@@ -454,7 +447,6 @@ class Manager
 	 * Builds a Nette\Mail\Message with recipients, subject, body and attachments.
 	 * Nette handles MIME structure, encoding, RFC 2047 header encoding, line folding
 	 * and CRLF sanitation.
-	 *
 	 * @param list<string> $to
 	 * @param list<string> $cc
 	 * @param list<string> $bcc
@@ -517,7 +509,6 @@ class Manager
 	 * the underlying Google\Client; the try/finally keeps the flag balanced even
 	 * when $fn or execute() throws. Safe in single-threaded PHP, NOT safe when the
 	 * same Client is shared across concurrent requests (swoole/parallel transports).
-	 *
 	 * @param  \Closure(Batch): void  $fn  receives the batch to populate via $batch->add(request, "id")
 	 * @return array<string, mixed>  responses keyed "response-<id>"; entries may be GoogleException on per-item failure
 	 */
@@ -565,7 +556,6 @@ class Manager
 	/**
 	 * Walks the MIME tree and returns metadata for parts that carry an attachmentId.
 	 * Inline parts (Content-Disposition: inline, typically embedded images) are skipped.
-	 *
 	 * @return list<array{attachmentId: string, filename: string, mimeType: string, sizeBytes: int}>
 	 */
 	private static function extractAttachments(Gmail\MessagePart $part): array
@@ -747,7 +737,6 @@ class Manager
 	/**
 	 * Parses an RFC 2822 address-list header into Recipient objects.
 	 * Splits only on commas outside double-quoted display-name segments.
-	 *
 	 * @return list<Recipient>
 	 */
 	private static function splitAddressList(string $header): array

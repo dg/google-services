@@ -190,7 +190,6 @@ class Manager
 	 * Lists events ordered by start time, with recurring events expanded into single instances.
 	 * timeMin is inclusive, timeMax exclusive; pass null to leave a bound open. $query maps to
 	 * Google's free-text event search. Results are capped at $maxResults across all pages.
-	 *
 	 * @return list<GoogleEvent>
 	 */
 	public function getEvents(
@@ -239,7 +238,6 @@ class Manager
 
 	/**
 	 * Lists the calendars the authenticated user can access (primary, shared, subscribed).
-	 *
 	 * @return list<Calendar\CalendarListEntry>
 	 */
 	public function getCalendars(): array

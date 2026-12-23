@@ -160,7 +160,6 @@ class Authenticator
 	 * Without this the missing scope only surfaces later as a confusing 403 from whichever API needs
 	 * it. Google stores the granted scopes in the token's space-separated `scope` field; a token
 	 * predating that field (no `scope`) is left unchecked rather than rejected.
-	 *
 	 * @param array<string, mixed> $token
 	 */
 	private function assertScopesGranted(array $token): void
@@ -187,7 +186,6 @@ class Authenticator
 	 * doesn't expand a broad grant into its narrower members in the token's `scope` field). Without
 	 * this, a token granted e.g. full `https://mail.google.com/` would be wrongly reported as missing
 	 * `gmail.modify` and force a needless re-authorization.
-	 *
 	 * @param string[] $granted
 	 */
 	private static function scopeSatisfied(string $required, array $granted): bool

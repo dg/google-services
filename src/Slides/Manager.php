@@ -242,7 +242,6 @@ class Manager
 	 *
 	 * Returns a per-entry report ([['substring' => …, 'occurrences' => int], …], empty when no styles
 	 * were given) so the caller can spot a substring that matched nothing (occurrences 0 = a typo).
-	 *
 	 * @param  list<array{substring?: string, bold?: bool, italic?: bool, underline?: bool, fontSizePt?: float, color?: string, occurrence?: int}>  $styles
 	 * @return list<array{substring: string, occurrences: int}>
 	 */
@@ -272,7 +271,6 @@ class Manager
 	 * edit and styling, plus the per-entry style report. Extracted so the request planning (the diff,
 	 * the trailing-newline reconciliation and the accent neutralization) is unit-testable without the
 	 * API. See setShapeText() for the full contract.
-	 *
 	 * @param  list<array{substring?: string, bold?: bool, italic?: bool, underline?: bool, fontSizePt?: float, color?: string, occurrence?: int}>  $styles
 	 * @return array{list<Request>, list<array{substring: string, occurrences: int}>}
 	 */
@@ -364,7 +362,6 @@ class Manager
 	 * [$insertStart, $insertStart + $insertLen] so an inherited accent cannot survive, then applies
 	 * each entry by literal substring against $text (the post-edit body). Size and color are left to
 	 * inherit unless an entry sets them.
-	 *
 	 * @param  list<Request>  $requests  appended to in place
 	 * @param  list<array{substring?: string, bold?: bool, italic?: bool, underline?: bool, fontSizePt?: float, color?: string, occurrence?: int}>  $styles
 	 * @return list<array{substring: string, occurrences: int}>
@@ -428,7 +425,6 @@ class Manager
 	 * Builds the updateTextStyle requests applying $style (with field mask $fields) to occurrences of
 	 * $substring in $text. Without $occurrence every occurrence is styled; with it (zero-based) only
 	 * that one (none if it is out of range). Ranges are UTF-16 code units computed from $text.
-	 *
 	 * @return list<Request>
 	 */
 	private static function styleRequests(
@@ -531,7 +527,6 @@ class Manager
 	 * for optimistic locking: the whole batch is rejected with a 400 if the presentation was modified
 	 * since — protecting the index-based text edits (whose UTF-16 ranges were computed from a read that
 	 * a concurrent edit may have invalidated) from silently corrupting the document.
-	 *
 	 * @param  list<Request>  $requests
 	 */
 	public function batchUpdate(
@@ -574,7 +569,6 @@ class Manager
 	 * can see exactly which characters carry which formatting — the plain text reads never expose this.
 	 * An empty array when the shape exists but has no text, null when no such shape exists. Searches
 	 * every slide (descending into groups) and each slide's notes page.
-	 *
 	 * @return list<array{start: int, end: int, content: string, bold: bool, italic: bool, underline: bool, fontSizePt: ?float, color: ?string}>|null
 	 */
 	public function getElementRuns(string $presentationId, string $objectId): ?array
@@ -637,7 +631,6 @@ class Manager
 	/**
 	 * All text-bearing-capable elements of a slide, flattened: the slide's own page elements
 	 * (descending into groups) followed by its notes page elements.
-	 *
 	 * @return list<PageElement>
 	 */
 	public static function slideElements(Page $slide): array
@@ -654,7 +647,6 @@ class Manager
 	/**
 	 * Flattens a list of page elements, replacing each group with its (recursively flattened)
 	 * children, so callers see only leaf elements.
-	 *
 	 * @param  PageElement[]  $elements
 	 * @return list<PageElement>
 	 */
@@ -716,7 +708,6 @@ class Manager
 	/**
 	 * Concatenates the character content of a text body in index order: text runs and auto-text
 	 * (slide numbers, dates) both contribute characters; paragraph markers are zero-width.
-	 *
 	 * @param  ?array<TextElement>  $textElements
 	 */
 	private static function runs(?array $textElements): string
@@ -735,7 +726,6 @@ class Manager
 	 * Computes the UTF-16 code-unit ranges of every non-overlapping occurrence of $needle
 	 * within $haystack (both UTF-8). Non-BMP characters (most emoji) count as two units, matching
 	 * how the Slides API addresses text.
-	 *
 	 * @return list<array{int, int}>  pairs of [startIndex, endIndex]
 	 */
 	private static function utf16Ranges(string $haystack, string $needle): array
@@ -780,7 +770,6 @@ class Manager
 	 * range as UTF-16 code-unit indices (matching the Slides API; non-BMP characters count as two)
 	 * and the substring to insert at the delete start. Both inputs must already have their trailing
 	 * newline stripped.
-	 *
 	 * @return array{int, int, string}  [deleteStartIndex, deleteEndIndex, insertText]
 	 */
 	private static function diffEdit(string $existing, string $new): array
@@ -809,7 +798,6 @@ class Manager
 
 	/**
 	 * Builds a TextStyle and the matching field mask from the nullable style arguments.
-	 *
 	 * @return array{TextStyle, list<string>}
 	 */
 	private static function buildTextStyle(

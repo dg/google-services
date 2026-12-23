@@ -19,7 +19,6 @@ $plan = (new ReflectionMethod(Manager::class, 'setShapeRequests'))
 
 /**
  * Flattens a list of Slides API Request objects into readable assertions-friendly arrays.
- *
  * @param  list<Google\Service\Slides\Request>  $requests
  * @return list<array<string, mixed>>
  */
