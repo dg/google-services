@@ -25,14 +25,17 @@ final class ToolSelection
 
 
 	/**
-	 * Discovers all tools the server offers, keyed by name.
+	 * Discovers all tools the server offers, keyed by name and sorted by service.
 	 * @return array<string, ToolReference>
 	 */
 	public static function discover(): array
 	{
-		return (new Discoverer)
+		$tools = (new Discoverer)
 			->discover(__DIR__, ['.'], [], ['*Tools.php'])
 			->getTools();
+		// files are discovered in the order of the file system
+		uksort($tools, fn(string $a, string $b) => self::serviceOf($a) <=> self::serviceOf($b));
+		return $tools;
 	}
 
 
