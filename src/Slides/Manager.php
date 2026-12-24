@@ -730,18 +730,14 @@ class Manager
 	 */
 	private static function utf16Ranges(string $haystack, string $needle): array
 	{
-		$chars = preg_split('//u', $haystack, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-		$prefix = [0];
-		foreach ($chars as $ch) {
-			$prefix[] = $prefix[count($prefix) - 1] + (mb_ord($ch, 'UTF-8') > 0xFFFF ? 2 : 1);
-		}
-
-		$needleLen = mb_strlen($needle, 'UTF-8');
+		$needleLen = self::utf16Length($needle);
 		$ranges = [];
-		$offset = 0;
-		while (($pos = mb_strpos($haystack, $needle, $offset, 'UTF-8')) !== false) {
-			$ranges[] = [$prefix[$pos], $prefix[$pos + $needleLen]];
-			$offset = $pos + $needleLen;
+		$offset = $end = 0; // end of the last occurrence in bytes and in code units
+		while (($pos = strpos($haystack, $needle, $offset)) !== false) {
+			$start = $end + self::utf16Length(substr($haystack, $offset, $pos - $offset));
+			$end = $start + $needleLen;
+			$ranges[] = [$start, $end];
+			$offset = $pos + strlen($needle);
 		}
 		return $ranges;
 	}
