@@ -65,6 +65,33 @@ test('multiple addresses each with comma inside quoted display name', function (
 });
 
 
+test('escaped quotes inside quoted display name', function () use ($split, $pairs) {
+	Assert::same(
+		[['a@b.cz', 'Doe \"Joe\", Jr.'], ['c@d.cz', null]],
+		$pairs($split('"Doe \"Joe\", Jr." <a@b.cz>, c@d.cz')),
+	);
+	Assert::same(
+		[['a@b.cz', 'Doe \", J.'], ['c@d.cz', null], ['e@f.cz', null]],
+		$pairs($split('"Doe \", J." <a@b.cz>, c@d.cz, e@f.cz')),
+	);
+});
+
+
+test('unpaired quote belongs to the address before it', function () use ($split, $pairs) {
+	Assert::same(
+		[['c@d.cz', 'a@b.cz, "Doe'], ['e@f.cz', null]],
+		$pairs($split('a@b.cz, "Doe <c@d.cz>, e@f.cz')),
+	);
+});
+
+
+test('angle brackets inside display name', function () use ($split, $pairs) {
+	Assert::same([['b@c.cz', 'x <a>']], $pairs($split('x <a> <b@c.cz>')));
+	Assert::same([['b<c@d.cz', 'a']], $pairs($split('a<b<c@d.cz>')));
+	Assert::same([['<a@b.cz> x', null]], $pairs($split('<a@b.cz> x')));
+});
+
+
 test('mixed quoted and plain display names', function () use ($split, $pairs) {
 	Assert::same(
 		[['a@b.cz', 'Kraus, T.'], ['c@d.cz', 'Plain Name'], ['e@f.cz', null]],

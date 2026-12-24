@@ -1163,13 +1163,8 @@ class Manager
 	 */
 	private static function extractEmails(array $recipients): array
 	{
-		$emails = [];
-		foreach ($recipients as $r) {
-			if ($r->email !== '' && !in_array($r->email, $emails, true)) {
-				$emails[] = $r->email;
-			}
-		}
-		return $emails;
+		$emails = array_unique(array_column($recipients, 'email'));
+		return array_values(array_filter($emails, fn(string $email) => $email !== ''));
 	}
 
 
@@ -1183,13 +1178,17 @@ class Manager
 		if ($header === '') {
 			return [];
 		}
+		$quoted = substr_count($header, '"') % 2 // the first of an odd number of quotes only closes
+			? '(?:^|")[^"]*+"'
+			: '"[^"]*+"';
 		$result = [];
-		foreach (preg_split('/,(?=(?:[^"]*"[^"]*")*[^"]*$)/', $header) as $addr) {
+		foreach (preg_split("/$quoted(*SKIP)(*FAIL)|,/", $header) as $addr) {
 			$addr = trim($addr);
 			if ($addr === '') {
 				continue;
 			}
-			if (preg_match('/^(.*?)<([^>]+)>\s*$/', $addr, $m)) {
+			// (?:.*>)? prevents quadratic time on a long run of <
+			if (preg_match('/^((?:.*>)?[^<>\n]*)<([^>]+)>\s*$/', $addr, $m)) {
 				$name = trim($m[1], " \t\"");
 				$result[] = new Recipient(trim($m[2]), $name === '' ? null : $name);
 			} else {
