@@ -75,6 +75,9 @@ test('the one-click way needs DKIM verified by the topmost header of Google', fu
 	Assert::false($passes('mx.google.com; spf=pass (domain of (x) ; dkim=pass ) smtp.mailfrom=a@evil.com'));
 	Assert::false($passes('mx.google.com; spf=pass smtp.mailfrom="; dkim=pass '));
 	Assert::false($passes('dkim=pass'));
+	Assert::false($passes('mx.google.com; spf=pass (domain of a\\) ; dkim=pass ; \\(b@evil.com) smtp.mailfrom=x; dkim=fail'));
+	Assert::false($passes('mx.google.com; spf=pass smtp.mailfrom="a\\" ; dkim=pass ; \\"b"@evil.com; dkim=fail'));
+	Assert::false($passes('mx.google.com; spf=pass (domain of "a) ; dkim=pass ; (b"@evil.com) smtp.mailfrom=x; dkim=fail'));
 	Assert::false($passes(''));
 	Assert::same('link', findWay(array_slice(headers('<' . Url . '>'), 0, 2))[0]);
 });

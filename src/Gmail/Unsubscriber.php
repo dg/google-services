@@ -159,8 +159,12 @@ class Unsubscriber
 	 */
 	private static function isDkimVerified(string $authenticationResults): bool
 	{
-		// comments and quoted strings may hold text of the sender; nothing is read past a nested or unclosed one
-		$plain = (string) preg_replace('~"[^"]*"|\([^()]*\)~', ' ', $authenticationResults);
+		if (str_contains($authenticationResults, '\\')) { // an escaped character can hide where a comment or a string ends
+			return false;
+		}
+
+		// comments and quoted strings may hold text of the sender; nothing is read past a nested, unclosed or mixed one
+		$plain = (string) preg_replace('~"[^"]*"|\([^()"]*\)~', ' ', $authenticationResults);
 		$results = explode(';', substr($plain, 0, strcspn($plain, '()"')));
 		return strtolower(trim(array_shift($results))) === 'mx.google.com'
 			&& preg_grep('~^\s*dkim\s*=\s*pass(?:\s|$)~iD', $results);
