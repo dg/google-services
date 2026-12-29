@@ -19,7 +19,7 @@ In a clone of the repository, run `composer install` instead.
 
 ## Supported Versions
 
-Version **1.5** is supported. Versions 1.4 and older have reached their end of support
+Version **1.6** is supported. Versions 1.5 and older have reached their end of support
 and receive no further fixes.
 
 ## OAuth setup (one-time)
