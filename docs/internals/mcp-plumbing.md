@@ -18,10 +18,9 @@ with no message. The trap: the typed `catch`es look like dead code to PHPStan be
 the SDK interface under-declares `@throws` — deliberately scoped-ignored in
 `phpstan.neon`.
 
-`ManagerResolver` is a static helper (not a trait, so each `McpTools` keeps its own
-concretely-typed manager cache) that catches `AuthException` → `ToolCallException` with
-a uniform "re-authorize via …" hint; the `$this->manager ??= ManagerResolver::resolve(
-$this->managerFactory)` idiom is copied in all three `McpTools`.
+`ManagerResolver` is a static helper that catches `AuthException` → `ToolCallException` with
+a uniform "re-authorize via …" hint. All three `McpTools` call it anew for each tool call,
+never caching the manager (see auth.md).
 
 ## Tool selection as a prompt-injection defense
 

@@ -97,10 +97,24 @@ class Authenticator
 				}
 			}
 			$client->setAccessToken($token);
-			$this->saveToken($token);
+			if (!$this->isReauthorized($current['refresh_token'] ?? null)) {
+				$this->saveToken($token);
+			}
 		});
 
 		return $client;
+	}
+
+
+	/**
+	 * Checks whether the stored token comes from another authorization than the one with $refreshToken,
+	 * i.e. the user has re-authorized while this process was running.
+	 */
+	private function isReauthorized(?string $refreshToken): bool
+	{
+		$stored = @file_get_contents($this->tokenDir . '/token.json'); // @ file may not exist
+		$stored = $stored === false ? null : json_decode($stored, associative: true);
+		return isset($stored['refresh_token']) && $stored['refresh_token'] !== $refreshToken;
 	}
 
 

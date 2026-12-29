@@ -11,7 +11,7 @@ spread across four places and is easy to break with a local "fix":
 - `server.php` holds managers as **closure factories** (`static fn() => new …(…->authenticate())`),
   so `authenticate()` runs only inside the call;
 - `ManagerResolver::resolve()` catches `AuthException` → `ToolCallException`;
-- each `McpTools::getManager()` caches the manager and goes through the resolver.
+- each `McpTools::getManager()` goes through the resolver.
 
 ## The token-callback bug
 
@@ -24,6 +24,16 @@ tmp+rename).
 Refresh nuance: only `invalid_grant` unlinks the token and forces re-auth; a transport
 error **keeps** the token; a refresh response that omits `refresh_token` has it
 re-attached.
+
+## The user may re-authorize while the server runs
+
+`token.json` is the truth, the token in memory only its copy. The user re-authorizes in another process,
+often because an error of the running server told them to, so:
+
+- **The manager is not cached between tool calls.** Each call runs `authenticate()`, which reads the file again;
+  a cached manager would keep the old token until the restart. The `Google\Client` itself is built once.
+- **The token callback does not save over a token with another `refresh_token`**, it would replace the new
+  authorization by the old one (`isReauthorized()`).
 
 ## Scopes: subsumption, and scope ≠ write
 

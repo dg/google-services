@@ -50,12 +50,10 @@ class McpTools
 	/** Part of the SECURITY block, sent when any Slides tool is enabled */
 	public const UntrustedContent = '  - Slides: slide titles, body text, table cells, speaker notes.';
 
-	private ?Manager $manager = null;
-
 
 	/**
 	 * Manager is resolved lazily so OAuth failures (expired/revoked refresh token) surface
-	 * as ToolCallException at the first tool invocation, not as a process crash before the
+	 * as ToolCallException at the tool invocation, not as a process crash before the
 	 * MCP handshake.
 	 */
 	public function __construct(
@@ -67,7 +65,7 @@ class McpTools
 
 	private function getManager(): Manager
 	{
-		return $this->manager ??= ManagerResolver::resolve($this->managerFactory);
+		return ManagerResolver::resolve($this->managerFactory);
 	}
 
 
