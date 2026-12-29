@@ -41,6 +41,7 @@ function makeMessage(
 	?string $messageId = null,
 	?string $references = null,
 	string $id = 'm1',
+	array $labelIds = [],
 ): Message
 {
 	return new Message(
@@ -56,6 +57,7 @@ function makeMessage(
 		htmlBody: null,
 		messageIdHeader: $messageId,
 		referencesHeader: $references,
+		labelIds: $labelIds,
 	);
 }
 
@@ -197,6 +199,30 @@ test('without messageId the reply answers the last message', function () use ($b
 });
 
 
+test('an unsent draft at the end of the thread is not answered', function () use ($build) {
+	$draft = makeMessage(
+		'Re: Hi',
+		new Recipient('me@example.com'),
+		to: [new Recipient('them@example.com')],
+		messageId: '<draft@host>',
+		id: 'm2',
+		labelIds: ['DRAFT'],
+	);
+	$original = makeMessage('Hi', messageId: '<original@host>', labelIds: ['INBOX']);
+	$manager = makeManagerWithThread('me@example.com', new Thread('t1', [$original, $draft]));
+	$mail = $build->invoke($manager, 't1', 'body', []);
+	Assert::same('<original@host>', $mail->getHeader('In-Reply-To'));
+	Assert::same('<original@host>', $mail->getHeader('References'));
+
+	$manager = makeManagerWithThread('me@example.com', new Thread('t1', [$draft]));
+	Assert::exception(
+		fn() => $build->invoke($manager, 't1', 'body', []),
+		DG\Google\Gmail\Exception::class,
+		'Thread t1 has no message to reply to.',
+	);
+});
+
+
 test('messageId answers that message of the thread', function () use ($build) {
 	$manager = makeManagerWithThread('me@example.com', makeBccReplies());
 	$raw = $build->invoke($manager, 't1', 'body', [], 'm2')->generateMessage();
@@ -239,6 +265,6 @@ test('empty thread is rejected with Gmail\Exception', function () use ($build) {
 	Assert::exception(
 		fn() => $build->invoke($manager, 'empty-id', 'body', []),
 		DG\Google\Gmail\Exception::class,
-		'Thread empty-id has no messages.',
+		'Thread empty-id has no message to reply to.',
 	);
 });

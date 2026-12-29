@@ -43,7 +43,7 @@ class Manager
 
 	/**
 	 * Lightweight search over threads (same query syntax as Gmail web UI).
-	 * Returns metadata of the latest message in each thread and the senders still awaiting a reply;
+	 * Returns metadata of the latest message in each thread, unsent drafts aside, and the senders still awaiting a reply;
 	 * does NOT fetch full bodies. Pass `nextPageToken` from a previous response back as `$pageToken` to continue.
 	 * @return array{threads: list<array{threadId: string, subject: string, sender: Recipient, date: \DateTimeImmutable, snippet: string, messageCount: int, labelIds: string[], awaitingReplyFrom: list<Recipient>}>, nextPageToken: ?string}
 	 */
@@ -77,7 +77,8 @@ class Manager
 				continue;
 			}
 			$messages = $raw->getMessages();
-			$last = end($messages);
+			$sent = array_filter($messages, fn($message) => !self::isDraft($message->getLabelIds()));
+			$last = end($sent) ?: end($messages);
 			if ($last === false) {
 				continue;
 			}
@@ -100,8 +101,8 @@ class Manager
 
 
 	/**
-	 * Senders of messages that no later message of mine addresses in To or Cc. A thread of replies
-	 * to a BCC mass mail holds several of them, while the search shows only the last one.
+	 * Senders of messages that no later message of mine addresses in To or Cc; an unsent draft does not count.
+	 * A thread of replies to a BCC mass mail holds several of them, while the search shows only the last one.
 	 * @param  Gmail\Message[]  $messages  in thread order
 	 * @return list<Recipient>
 	 */
@@ -109,6 +110,9 @@ class Manager
 	{
 		$awaiting = [];
 		foreach ($messages as $message) {
+			if (self::isDraft($message->getLabelIds())) {
+				continue;
+			}
 			$headers = self::indexHeaders($message->getPayload()->getHeaders());
 			$sender = self::splitAddressList($headers['from'] ?? '')[0] ?? null;
 			if ($sender === null) {
@@ -122,6 +126,13 @@ class Manager
 			}
 		}
 		return array_values($awaiting);
+	}
+
+
+	/** @param ?string[] $labelIds */
+	private static function isDraft(?array $labelIds): bool
+	{
+		return in_array('DRAFT', $labelIds ?? [], true);
 	}
 
 
@@ -792,12 +803,13 @@ class Manager
 
 
 	/**
-	 * Returns the message $messageId of the thread, or its last message when null.
+	 * Returns the message $messageId of the thread, or its last message that is not a draft when null.
 	 */
 	private function findReplyTarget(Thread $thread, ?string $messageId): Message
 	{
 		if ($messageId === null) {
-			return end($thread->messages) ?: throw new Exception("Thread $thread->id has no messages.");
+			$candidates = array_filter($thread->messages, fn(Message $m) => !self::isDraft($m->labelIds));
+			return end($candidates) ?: throw new Exception("Thread $thread->id has no message to reply to.");
 		}
 		foreach ($thread->messages as $message) {
 			if ($message->id === $messageId) {

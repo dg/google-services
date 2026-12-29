@@ -175,7 +175,7 @@ class McpTools
 	 * Full query syntax reference: https://support.google.com/mail/answer/7190.
 	 * Returns lightweight metadata only; use gmail_get_thread to fetch bodies.
 	 *
-	 * `sender` and `snippet` describe only the last message of a thread. `awaitingReplyFrom` lists everyone
+	 * `sender` and `snippet` describe only the last message of a thread, unsent drafts aside. `awaitingReplyFrom` lists everyone
 	 * whose message no later message of yours addresses, so a thread of replies to a BCC mass mail shows
 	 * each person still waiting, not just the last one.
 	 *

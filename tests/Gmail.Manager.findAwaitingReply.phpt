@@ -7,7 +7,7 @@ use Tester\Assert;
 require __DIR__ . '/bootstrap.php';
 
 
-function message(string $from, string $to = '', string $cc = ''): Gmail\Message
+function message(string $from, string $to = '', string $cc = '', array $labelIds = []): Gmail\Message
 {
 	$headers = [];
 	foreach (['From' => $from, 'To' => $to, 'Cc' => $cc] as $name => $value) {
@@ -19,6 +19,7 @@ function message(string $from, string $to = '', string $cc = ''): Gmail\Message
 	$payload->setHeaders($headers);
 	$message = new Gmail\Message;
 	$message->setPayload($payload);
+	$message->setLabelIds($labelIds);
 	return $message;
 }
 
@@ -48,6 +49,14 @@ test('a reply of mine addressing someone in To or Cc settles only them', functio
 		message('C <c@example.com>', 'me@example.com'),
 		message('me@example.com', 'a@example.com', 'B <B@Example.com>'),
 		message('A <a@example.com>', 'me@example.com'),
+	]));
+});
+
+
+test('an unsent draft settles nobody', function () {
+	Assert::same(['a@example.com'], awaiting([
+		message('A <a@example.com>', 'me@example.com'),
+		message('me@example.com', 'a@example.com', labelIds: ['DRAFT']),
 	]));
 });
 

@@ -24,9 +24,10 @@ takes an already-built `Gmail` service (the factory builds it outside), while
   an encoded name may hold a comma (Outlook's `Surname, Name`) or a forged address, so
   `indexHeaders` leaves the address headers encoded.
 - **`createReplyMessage` is the most delicate logic.** It answers the last message of the
-  thread, or the one given by `$messageId` (the reply tools' `messageId`, needed when
-  several people answered one BCC mass mail into a single thread); an ID from another
-  thread is an `InvalidArgumentException`. Reply-To wins; otherwise, if that message is
+  thread (skipping unsent drafts, which Gmail lists among them), or the one given by
+  `$messageId` (the reply tools' `messageId`, needed when several people answered one BCC
+  mass mail into a single thread); an ID from another thread is an
+  `InvalidArgumentException`. Reply-To wins; otherwise, if that message is
   **ours** (`strcasecmp` sender == my address), it addresses the original recipients
   (replying "to the sender" would just mail ourselves); our own address is stripped from
   Cc; `In-Reply-To`/`References` come from its message-id; `Re:` is added only if absent.
