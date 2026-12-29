@@ -35,6 +35,11 @@ and receive no further fixes.
 
    This writes `demo/tokens/token.json`. Tokens auto-refresh from then on. **Re-run this whenever the required scope list changes** — tool calls against a token that is missing a scope fail with a clear message.
 
+In a project that installed the package, the scripts are in `vendor/dg/google-services/demo/`. Keep the token
+outside `vendor/`, where the next `composer update` would delete it: put `secret.json` into a directory of your own
+and set `GOOGLE_TOKEN_DIR` to it, for the authorization (including the web server that runs `oauth2callback.php`)
+as well as for the MCP server.
+
 The flow also asks for one optional scope, `gmail.settings.basic`, which only `gmail_create_filter` and
 `gmail_delete_filter` need. A token issued without it keeps working for everything else; those two tools
 then fail with a message telling you to re-run the authorization.

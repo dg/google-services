@@ -1,6 +1,9 @@
 <?php declare(strict_types=1);
 
-require __DIR__ . '/../vendor/autoload.php';
+// Works both in a standalone clone and in vendor/dg/google-services of another project.
+require is_file(__DIR__ . '/../vendor/autoload.php')
+	? __DIR__ . '/../vendor/autoload.php'
+	: __DIR__ . '/../../../autoload.php';
 
 
 /**
