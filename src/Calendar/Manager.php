@@ -269,6 +269,43 @@ class Manager
 	}
 
 
+	/**
+	 * Changes the given properties of an event, null keeps the property as it is. An all-day event cannot be turned
+	 * into a timed one or vice versa, $allDay only tells which one it is.
+	 */
+	public function updateEvent(
+		string $eventId,
+		?string $summary = null,
+		?string $location = null,
+		?string $description = null,
+		?\DateTimeInterface $start = null,
+		?\DateTimeInterface $end = null,
+		bool $allDay = false,
+		?string $calendarId = null,
+	): GoogleEvent
+	{
+		$patch = new GoogleEvent;
+		if ($summary !== null) {
+			$patch->setSummary($summary);
+		}
+		if ($location !== null) {
+			$patch->setLocation($location);
+		}
+		if ($description !== null) {
+			$patch->setDescription($description);
+		}
+		if ($start !== null) {
+			$patch->setStart(self::eventDateTime($start, $allDay));
+		}
+		if ($end !== null) {
+			$patch->setEnd(self::eventDateTime($end, $allDay));
+		}
+		return $this->service->events->patch($calendarId ?? $this->calendarId, $eventId, $patch, [
+			'sendUpdates' => 'none',
+		]);
+	}
+
+
 	/** Changes the start and/or end of a timed event; null keeps the bound as it is. */
 	public function updateTime(
 		string $eventId,
@@ -277,36 +314,19 @@ class Manager
 		?string $calendarId = null,
 	): GoogleEvent
 	{
-		$patch = new GoogleEvent;
-		if ($start !== null) {
-			$patch->setStart(self::eventDateTime($start));
-		}
-		if ($end !== null) {
-			$patch->setEnd(self::eventDateTime($end));
-		}
-		return $this->service->events->patch($calendarId ?? $this->calendarId, $eventId, $patch, [
-			'sendUpdates' => 'none',
-		]);
+		return $this->updateEvent($eventId, start: $start, end: $end, calendarId: $calendarId);
 	}
 
 
 	public function updateDescription(string $eventId, string $description, ?string $calendarId = null): void
 	{
-		$patch = new GoogleEvent;
-		$patch->setDescription($description);
-		$this->service->events->patch($calendarId ?? $this->calendarId, $eventId, $patch, [
-			'sendUpdates' => 'none',
-		]);
+		$this->updateEvent($eventId, description: $description, calendarId: $calendarId);
 	}
 
 
 	public function updateSummary(string $eventId, string $summary, ?string $calendarId = null): void
 	{
-		$patch = new GoogleEvent;
-		$patch->setSummary($summary);
-		$this->service->events->patch($calendarId ?? $this->calendarId, $eventId, $patch, [
-			'sendUpdates' => 'none',
-		]);
+		$this->updateEvent($eventId, summary: $summary, calendarId: $calendarId);
 	}
 
 

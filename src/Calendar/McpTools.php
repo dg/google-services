@@ -181,13 +181,6 @@ class McpTools
 			throw new \InvalidArgumentException('summary must not be empty.');
 		}
 
-		$allDay = self::isDate($start);
-		if ($allDay !== self::isDate($end)) {
-			throw new \InvalidArgumentException('Pass start and end both as dates (an all-day event) or both as times.');
-		} elseif ($allDay) {
-			$timeZone = 'UTC'; // a date is the same in every zone
-		}
-
 		$manager = $this->getManager();
 		if ($repeatCount > 1) {
 			$timeZone ??= $manager->getTimeZone()->getName(); // an offset does not say when the clocks change
@@ -197,7 +190,7 @@ class McpTools
 			self::parseTime($start, 'start', $timeZone, $manager),
 			self::parseTime($end, 'end', $timeZone, $manager),
 		);
-		$event->allDay = $allDay;
+		$event->allDay = self::isAllDay($start, $end);
 		$event->location = $location;
 		$event->description = $description;
 		$event->createMeeting = $createMeeting;
@@ -278,38 +271,52 @@ class McpTools
 
 
 	/**
-	 * Change the start and/or end of a timed event (no notifications are sent). An omitted bound stays
-	 * as it is, so moving an event without changing its length takes both. Not for all-day events.
+	 * Change the title, location, description, start or end of an event. What is omitted stays as it is, so
+	 * moving an event without changing its length takes both start and end. An all-day event takes dates,
+	 * the others times. No notifications are sent. Changes a single instance
+	 * of a recurring event; to change the whole series, pass its recurringEventId.
 	 * @param string $eventId  Event to modify (from calendar_list_events)
-	 * @param ?string $start  New start time (ISO 8601); null = keep
-	 * @param ?string $end  New end time (ISO 8601); null = keep
+	 * @param ?string $summary  New title
+	 * @param ?string $location  New location; empty = remove
+	 * @param ?string $description  New description; empty = remove
+	 * @param ?string $start  New start time (ISO 8601) or date
+	 * @param ?string $end  New end time (ISO 8601) or date, which is exclusive
 	 * @param ?string $timeZone  IANA time zone (e.g. "Europe/Prague") of start/end; null = that of the user
 	 * @param string $calendarId  Calendar the event lives on
 	 * @return array{untrustedContent: true, event: array<string, mixed>}
 	 */
 	#[Access(AccessLevel::Write)]
 	#[McpTool(
-		name: 'calendar_update_event_time',
-		title: 'Update event time',
+		name: 'calendar_update_event',
+		title: 'Update calendar event',
 		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
 	)]
-	public function updateEventTime(
+	public function updateEvent(
 		string $eventId,
+		?string $summary = null,
+		?string $location = null,
+		?string $description = null,
 		?string $start = null,
 		?string $end = null,
 		?string $timeZone = null,
 		string $calendarId = 'primary',
 	): array
 	{
-		if ($start === null && $end === null) {
-			throw new \InvalidArgumentException('Pass start, end or both.');
+		if ($summary === null && $location === null && $description === null && $start === null && $end === null) {
+			throw new \InvalidArgumentException('Pass at least one of summary, location, description, start and end.');
+		} elseif ($summary !== null && trim($summary) === '') {
+			throw new \InvalidArgumentException('summary must not be empty.');
 		}
 
 		$manager = $this->getManager();
-		$updated = $manager->updateTime(
+		$updated = $manager->updateEvent(
 			$eventId,
-			$start !== null ? self::parseTime($start, 'start', $timeZone, $manager) : null,
-			$end !== null ? self::parseTime($end, 'end', $timeZone, $manager) : null,
+			$summary,
+			$location,
+			$description,
+			$start === null ? null : self::parseTime($start, 'start', $timeZone, $manager),
+			$end === null ? null : self::parseTime($end, 'end', $timeZone, $manager),
+			self::isAllDay($start, $end),
 			$calendarId,
 		);
 		return [
@@ -320,22 +327,16 @@ class McpTools
 
 
 	/**
-	 * Replace an event's description (no notifications are sent).
-	 * @param string $eventId  Event to modify
-	 * @param string $description  New description text
-	 * @param string $calendarId  Calendar the event lives on
-	 * @return array{eventId: string}
+	 * Checks whether the bounds are plain dates, which mean an all-day event.
 	 */
-	#[Access(AccessLevel::Write)]
-	#[McpTool(
-		name: 'calendar_update_event_description',
-		title: 'Update event description',
-		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
-	)]
-	public function updateEventDescription(string $eventId, string $description, string $calendarId = 'primary'): array
+	private static function isAllDay(?string $start, ?string $end): bool
 	{
-		$this->getManager()->updateDescription($eventId, $description, $calendarId);
-		return ['eventId' => $eventId];
+		$bounds = array_filter([$start, $end], is_string(...));
+		$dates = preg_grep('~^\d{4}-\d\d-\d\d$~D', $bounds);
+		if ($dates && count($dates) < count($bounds)) {
+			throw new \InvalidArgumentException('Pass start and end both as dates (an all-day event) or both as times.');
+		}
+		return (bool) $dates;
 	}
 
 
@@ -369,12 +370,6 @@ class McpTools
 		$hasOffset = $info['is_localtime'];
 		$time = new \DateTimeImmutable($value, $hasOffset ? null : $zone ?? $manager->getTimeZone());
 		return $zone === null ? $time : $time->setTimezone($zone);
-	}
-
-
-	private static function isDate(string $value): bool
-	{
-		return (bool) preg_match('~^\d{4}-\d\d-\d\d$~D', $value);
 	}
 
 
