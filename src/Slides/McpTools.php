@@ -359,8 +359,8 @@ class McpTools
 	 * @param string $text  Text to insert (newline = new paragraph; \v = soft line break)
 	 * @param int $insertionIndex  Zero-based insertion offset in UTF-16 code units
 	 * @param ?string $revisionId  Optional revisionId (from slides_get_presentation) for optimistic locking:
-	 *   the edit is rejected if the deck changed since
-	 * @return array{objectId: string}
+	 *   the edit is rejected if the deck changed since; the result carries the new one for the next edit
+	 * @return array{objectId: string, revisionId: ?string}
 	 */
 	#[Access(AccessLevel::Write)]
 	#[McpTool(
@@ -377,8 +377,9 @@ class McpTools
 		?string $revisionId = null,
 	): array
 	{
-		$this->getManager()->insertText($presentationId, $objectId, self::decodeSoftBreaks($text), $insertionIndex, $revisionId);
-		return ['objectId' => $objectId];
+		$manager = $this->getManager();
+		$manager->insertText($presentationId, $objectId, self::decodeSoftBreaks($text), $insertionIndex, $revisionId);
+		return ['objectId' => $objectId, 'revisionId' => $manager->getLastRevisionId()];
 	}
 
 
@@ -407,8 +408,8 @@ class McpTools
 	 * @param string $text  The new text (newline = new paragraph; \v = soft line break; empty = clear)
 	 * @param list<array{substring: string, bold?: bool, italic?: bool, underline?: bool, fontSizePt?: float, color?: string, occurrence?: int}> $styles  Inline styles to apply by literal substring after setting the text; empty = inherit (no styling)
 	 * @param ?string $revisionId  Optional revisionId (from slides_get_presentation) for optimistic locking:
-	 *   the edit is rejected if the deck changed since — recommended here, as the diff is computed against a prior read
-	 * @return array{objectId: string, styles?: list<array{substring: string, occurrences: int}>}
+	 *   the edit is rejected if the deck changed since; the result carries the new one for the next edit
+	 * @return array{objectId: string, revisionId: ?string, styles?: list<array{substring: string, occurrences: int}>}
 	 */
 	#[Access(AccessLevel::Write)]
 	#[McpTool(
@@ -437,8 +438,9 @@ class McpTools
 		?string $revisionId = null,
 	): array
 	{
-		$report = $this->getManager()->setShapeText($presentationId, $objectId, self::decodeSoftBreaks($text), $styles, $revisionId);
-		$result = ['objectId' => $objectId];
+		$manager = $this->getManager();
+		$report = $manager->setShapeText($presentationId, $objectId, self::decodeSoftBreaks($text), $styles, $revisionId);
+		$result = ['objectId' => $objectId, 'revisionId' => $manager->getLastRevisionId()];
 		if ($report !== []) {
 			$result['styles'] = $report;
 		}
@@ -457,8 +459,8 @@ class McpTools
 	 * @param string $replace  The replacement text (\v = soft line break)
 	 * @param bool $matchCase  Case-sensitive matching
 	 * @param ?string $revisionId  Optional revisionId (from slides_get_presentation) for optimistic locking:
-	 *   rejected if the deck changed since
-	 * @return array{occurrencesChanged: int}
+	 *   rejected if the deck changed since; the result carries the new one for the next edit
+	 * @return array{occurrencesChanged: int, revisionId: ?string}
 	 */
 	#[Access(AccessLevel::Write)]
 	#[McpTool(
@@ -474,14 +476,16 @@ class McpTools
 		?string $revisionId = null,
 	): array
 	{
+		$manager = $this->getManager();
 		return [
-			'occurrencesChanged' => $this->getManager()->replaceAllText(
+			'occurrencesChanged' => $manager->replaceAllText(
 				$presentationId,
 				self::decodeSoftBreaks($find),
 				self::decodeSoftBreaks($replace),
 				$matchCase,
 				$revisionId,
 			),
+			'revisionId' => $manager->getLastRevisionId(),
 		];
 	}
 
@@ -506,8 +510,8 @@ class McpTools
 	 * @param ?string $color  Text color as hex "#RRGGBB"; null = leave unchanged
 	 * @param ?int $occurrence  Zero-based occurrence to style; null = every occurrence
 	 * @param ?string $revisionId  Optional revisionId (from slides_get_presentation) for optimistic locking:
-	 *   rejected if the deck changed since
-	 * @return array{occurrencesStyled: int}
+	 *   rejected if the deck changed since; the result carries the new one for the next edit
+	 * @return array{occurrencesStyled: int, revisionId: ?string}
 	 */
 	#[Access(AccessLevel::Write)]
 	#[McpTool(
@@ -530,10 +534,12 @@ class McpTools
 		?string $revisionId = null,
 	): array
 	{
+		$manager = $this->getManager();
 		return [
-			'occurrencesStyled' => $this->getManager()->styleText(
+			'occurrencesStyled' => $manager->styleText(
 				$presentationId, $objectId, $substring, $bold, $italic, $underline, $fontSizePt, $color, $occurrence, $revisionId,
 			),
+			'revisionId' => $manager->getLastRevisionId(),
 		];
 	}
 

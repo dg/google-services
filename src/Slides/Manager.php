@@ -60,6 +60,7 @@ class Manager
 	private const EmuPerPoint = 12700;
 
 	private readonly Slides $service;
+	private ?string $lastRevisionId = null;
 
 
 	public function __construct(Google\Client $client)
@@ -240,6 +241,9 @@ class Manager
 	 *     set them explicitly in an entry to override. Untouched runs keep their formatting. Text edit,
 	 *     accent reset and styling all go out in ONE atomic batch, so there is no intermediate state.
 	 *
+	 * The ranges are computed from the text just read, so unless $requiredRevisionId is given, the revision
+	 * of that read is required.
+	 *
 	 * Returns a per-entry report ([['substring' => …, 'occurrences' => int], …], empty when no styles
 	 * were given) so the caller can spot a substring that matched nothing (occurrences 0 = a typo).
 	 * @param  list<array{substring?: string, bold?: bool, italic?: bool, underline?: bool, fontSizePt?: float, color?: string, occurrence?: int}>  $styles
@@ -253,13 +257,12 @@ class Manager
 		?string $requiredRevisionId = null,
 	): array
 	{
-		$existing = $this->getElementText(
-			$presentationId, $objectId,
-		) ?? throw new \InvalidArgumentException("Element '$objectId' was not found or is not a text-bearing shape.");
+		$presentation = $this->getPresentation($presentationId, self::ContentFields);
+		$existing = self::requireShapeText($presentation, $objectId);
 
 		[$requests, $report] = self::setShapeRequests($objectId, $existing, $text, $styles);
 		if ($requests) {
-			$this->batchUpdate($presentationId, $requests, $requiredRevisionId);
+			$this->batchUpdate($presentationId, $requests, $requiredRevisionId ?? $presentation->getRevisionId());
 		}
 		return $report;
 	}
@@ -462,7 +465,8 @@ class Manager
 	 * Each style argument is nullable: null leaves that attribute untouched, a value sets it
 	 * (false un-sets bold/italic/underline). $foregroundColor is a hex string ("#RRGGBB"). Returns
 	 * the number of occurrences styled (0 if the substring was not found). At least one style
-	 * argument must be given. Targets shapes only (not table cells).
+	 * argument must be given. Targets shapes only (not table cells). As in setShapeText(), the revision
+	 * the ranges were computed from is required.
 	 */
 	public function styleText(
 		string $presentationId,
@@ -486,13 +490,12 @@ class Manager
 			throw new \InvalidArgumentException('No style given; set at least one of bold, italic, underline, fontSizePt, foregroundColor.');
 		}
 
-		$text = $this->getElementText(
-			$presentationId, $objectId,
-		) ?? throw new \InvalidArgumentException("Element '$objectId' was not found or is not a text-bearing shape.");
+		$presentation = $this->getPresentation($presentationId, self::ContentFields);
+		$text = self::requireShapeText($presentation, $objectId);
 
 		$requests = self::styleRequests($objectId, $text, $substring, $style, implode(',', $fields), $occurrence);
 		if ($requests) {
-			$this->batchUpdate($presentationId, $requests, $requiredRevisionId);
+			$this->batchUpdate($presentationId, $requests, $requiredRevisionId ?? $presentation->getRevisionId());
 		}
 		return count($requests);
 	}
@@ -539,7 +542,18 @@ class Manager
 		if ($requiredRevisionId !== null) {
 			$params['writeControl'] = new WriteControl(['requiredRevisionId' => $requiredRevisionId]);
 		}
-		return $this->service->presentations->batchUpdate($presentationId, new BatchUpdatePresentationRequest($params));
+		$response = $this->service->presentations->batchUpdate($presentationId, new BatchUpdatePresentationRequest($params));
+		$this->lastRevisionId = $response->getWriteControl()?->getRequiredRevisionId();
+		return $response;
+	}
+
+
+	/**
+	 * Returns the revision created by the last change made by this manager, or null when it made none.
+	 */
+	public function getLastRevisionId(): ?string
+	{
+		return $this->lastRevisionId;
 	}
 
 
@@ -588,6 +602,14 @@ class Manager
 			];
 		}
 		return $runs;
+	}
+
+
+	private static function requireShapeText(Presentation $presentation, string $objectId): string
+	{
+		$element = self::findShape($presentation, $objectId)
+			?? throw new \InvalidArgumentException("Element '$objectId' was not found or is not a text-bearing shape.");
+		return self::shapeText($element) ?? '';
 	}
 
 

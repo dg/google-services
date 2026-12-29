@@ -92,8 +92,9 @@ may be forged, so:
 - **Indexing is UTF-16**, so a non-BMP character (emoji) counts as two units
   (`utf16Ranges`/`utf16Length`/`diffEdit`).
 - **`decodeSoftBreaks`** maps `\v` → U+000B because the MCP transport drops a raw U+000B.
-- **Optimistic locking** via `requiredRevisionId` → `WriteControl`; and empty
-  placeholders/notes must **not** be filtered out or the "add a slide then fill it"
+- **Optimistic locking** via `requiredRevisionId` → `WriteControl`. An edit whose ranges the
+  manager computes from its own read requires the revision of that read by default.
+- Empty placeholders/notes must **not** be filtered out or the "add a slide then fill it"
   workflow breaks.
 - Field masks (`ContentFields`/`StyleFields`) request text-only, because the full DTO
   graph easily exceeds the MCP token budget.
