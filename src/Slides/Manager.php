@@ -54,7 +54,7 @@ class Manager
 		. 'textRun(content,style(bold,italic,underline,fontSize,foregroundColor)),'
 		. 'autoText(content,style(bold,italic,underline,fontSize,foregroundColor))))';
 	private const StyleShapeMask = 'shape(' . self::StyleTextMask . ')';
-	private const StyleLeafMask = 'objectId,' . self::StyleShapeMask;
+	private const StyleLeafMask = 'objectId,' . self::StyleShapeMask . ',table(rows)';
 
 	/** The Slides API measures geometry in EMU (English Metric Units); 1 pt = 12700 EMU. */
 	private const EmuPerPoint = 12700;
@@ -546,20 +546,12 @@ class Manager
 	/**
 	 * Returns the raw text of the shape with the given object ID (concatenated text runs and
 	 * auto-text, including the trailing newline the API keeps): an empty string when the shape
-	 * exists but has no text, or null when no such shape exists. Searches every slide, descending
-	 * into groups, and each slide's notes page.
+	 * exists but has no text, or null when no such shape exists.
 	 */
 	public function getElementText(string $presentationId, string $objectId): ?string
 	{
-		$presentation = $this->getPresentation($presentationId, self::ContentFields);
-		foreach ($presentation->getSlides() ?? [] as $slide) {
-			foreach (self::slideElements($slide) as $element) {
-				if ($element->getObjectId() === $objectId) {
-					return self::shapeText($element) ?? '';
-				}
-			}
-		}
-		return null;
+		$element = self::findShape($this->getPresentation($presentationId, self::ContentFields), $objectId);
+		return $element === null ? null : self::shapeText($element) ?? '';
 	}
 
 
@@ -567,42 +559,51 @@ class Manager
 	 * Returns the individual text runs of the shape with the given object ID, each with its UTF-16
 	 * start/end index, content and inline style (bold/italic/underline/fontSizePt/color), so a caller
 	 * can see exactly which characters carry which formatting — the plain text reads never expose this.
-	 * An empty array when the shape exists but has no text, null when no such shape exists. Searches
-	 * every slide (descending into groups) and each slide's notes page.
+	 * An empty array when the shape exists but has no text, null when no such shape exists.
 	 * @return list<array{start: int, end: int, content: string, bold: bool, italic: bool, underline: bool, fontSizePt: ?float, color: ?string}>|null
 	 */
 	public function getElementRuns(string $presentationId, string $objectId): ?array
 	{
-		$presentation = $this->getPresentation($presentationId, self::StyleFields);
+		$element = self::findShape($this->getPresentation($presentationId, self::StyleFields), $objectId);
+		if ($element === null) {
+			return null;
+		}
+		$runs = [];
+		foreach ($element->getShape()?->getText()?->getTextElements() ?? [] as $te) {
+			$run = $te->getTextRun() ?? $te->getAutoText();
+			if ($run === null) {
+				continue; // paragraph markers carry no content/style
+			}
+			$style = $run->getStyle();
+			$size = $style?->getFontSize()?->getMagnitude();
+			$runs[] = [
+				'start' => (int) $te->getStartIndex(),
+				'end' => (int) $te->getEndIndex(),
+				'content' => (string) $run->getContent(),
+				'bold' => (bool) $style?->getBold(),
+				'italic' => (bool) $style?->getItalic(),
+				'underline' => (bool) $style?->getUnderline(),
+				'fontSizePt' => $size === null ? null : (float) $size,
+				'color' => self::colorHex($style),
+			];
+		}
+		return $runs;
+	}
+
+
+	/**
+	 * Finds an element on every slide, descending into groups, and on each slide's notes page.
+	 * @throws \InvalidArgumentException  when it is a table, because its cells need another addressing
+	 */
+	private static function findShape(Presentation $presentation, string $objectId): ?PageElement
+	{
 		foreach ($presentation->getSlides() ?? [] as $slide) {
 			foreach (self::slideElements($slide) as $element) {
-				if ($element->getObjectId() !== $objectId) {
-					continue;
+				if ($element->getObjectId() === $objectId) {
+					return $element->getTable() === null
+						? $element
+						: throw new \InvalidArgumentException("Element '$objectId' is a table; text in its cells can be changed only by replacing it in the whole presentation.");
 				}
-				$text = $element->getShape()?->getText();
-				if ($text === null) {
-					return [];
-				}
-				$runs = [];
-				foreach ($text->getTextElements() ?? [] as $te) {
-					$run = $te->getTextRun() ?? $te->getAutoText();
-					if ($run === null) {
-						continue; // paragraph markers carry no content/style
-					}
-					$style = $run->getStyle();
-					$size = $style?->getFontSize()?->getMagnitude();
-					$runs[] = [
-						'start' => (int) $te->getStartIndex(),
-						'end' => (int) $te->getEndIndex(),
-						'content' => (string) $run->getContent(),
-						'bold' => (bool) $style?->getBold(),
-						'italic' => (bool) $style?->getItalic(),
-						'underline' => (bool) $style?->getUnderline(),
-						'fontSizePt' => $size === null ? null : (float) $size,
-						'color' => self::colorHex($style),
-					];
-				}
-				return $runs;
 			}
 		}
 		return null;

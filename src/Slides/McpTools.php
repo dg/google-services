@@ -155,7 +155,7 @@ class McpTools
 	 * to verify a slides_format_text / slides_set_shape_text edit landed on the intended range.
 	 * @param string $presentationId  The presentation ID
 	 * @param string $objectId  Object ID of the target shape (from slides_get_presentation)
-	 * @return array{objectId: string, runs: list<array{start: int, end: int, content: string, bold: bool, italic: bool, underline: bool, fontSizePt: ?float, color: ?string}>}
+	 * @return array{untrustedContent: true, objectId: string, runs: list<array{start: int, end: int, content: string, bold: bool, italic: bool, underline: bool, fontSizePt: ?float, color: ?string}>}
 	 */
 	#[Access(AccessLevel::Read)]
 	#[McpTool(
@@ -169,7 +169,7 @@ class McpTools
 			->getElementRuns(
 				$presentationId, $objectId,
 			) ?? throw new \InvalidArgumentException("Element '$objectId' was not found or is not a text-bearing shape.");
-		return ['objectId' => $objectId, 'runs' => $runs];
+		return ['untrustedContent' => true, 'objectId' => $objectId, 'runs' => $runs];
 	}
 
 
