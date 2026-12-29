@@ -16,6 +16,7 @@ use DG\Google\Slides;
 use DG\Google\ToolLoader;
 use DG\Google\ToolSelection;
 use Google\Service as GS;
+use Mcp\Schema\ServerCapabilities;
 use Mcp\Server\Capability\Registry\ReferenceHandler;
 use Mcp\Server\Server;
 use Mcp\Server\Session\InMemorySessionStore;
@@ -80,6 +81,8 @@ $server = Server::builder()
 	// a stdio session lasts as long as the process, the idle run loop would expire it after an hour
 	->setSession(new InMemorySessionStore(ttl: PHP_INT_MAX))
 	->setInstructions(Instructions::build($allTools, $tools, $filesDir))
+	// the SDK would announce prompts and resources too, since it cannot tell what a loader adds
+	->setCapabilities(new ServerCapabilities(tools: true, resources: false, prompts: false))
 	->setContainer($container)
 	->setReferenceHandler(new McpToolCallGuard(new ReferenceHandler($container)))
 	->addLoader(new ToolLoader($tools))
