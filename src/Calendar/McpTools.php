@@ -140,7 +140,7 @@ class McpTools
 	 * @param ?string $location  Optional location
 	 * @param ?string $description  Optional description
 	 * @param bool $createMeeting  Attach a Google Meet conference link
-	 * @param int $reminderMinutes  Popup reminder this many minutes before start; 0 = none
+	 * @param ?int $reminderMinutes  Popup reminder this many minutes before start; 0 = none, null = default reminders of the calendar
 	 * @param int $repeatCount  Number of daily occurrences (1 = single event)
 	 * @param int $repeatIntervalDays  Days between occurrences when repeatCount > 1
 	 * @param string $calendarId  Target calendar ("primary" or an ID from calendar_list_calendars)
@@ -160,8 +160,8 @@ class McpTools
 		?string $location = null,
 		?string $description = null,
 		bool $createMeeting = false,
-		#[Schema(minimum: 0)]
-		int $reminderMinutes = 0,
+		#[Schema(minimum: 0, maximum: 40_320)]
+		?int $reminderMinutes = null,
 		#[Schema(minimum: 1)]
 		int $repeatCount = 1,
 		#[Schema(minimum: 1)]
@@ -180,10 +180,10 @@ class McpTools
 		$event->createMeeting = $createMeeting;
 		$event->repeatCount = max(1, $repeatCount);
 		$event->repeatIntervalDays = max(1, $repeatIntervalDays);
-		if ($reminderMinutes > 0) {
+		if ($reminderMinutes !== null) {
 			// Manager derives EventReminder.minutes from now->modify($reminder); "+N minutes" yields +N,
 			// i.e. a popup N minutes before the event.
-			$event->reminder = "+$reminderMinutes minutes";
+			$event->reminder = $reminderMinutes > 0 ? "+$reminderMinutes minutes" : false;
 		}
 
 		$created = $this->getManager()->createEvent($event, $calendarId);

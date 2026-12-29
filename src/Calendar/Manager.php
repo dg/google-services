@@ -38,7 +38,9 @@ class Manager
 		$blueprint->setGuestsCanInviteOthers(false);
 		$blueprint->setGuestsCanSeeOtherGuests(false);
 
-		if ($event->reminder) {
+		if ($event->reminder === false) {
+			$blueprint->setReminders(new Calendar\EventReminders(['useDefault' => false, 'overrides' => []]));
+		} elseif ($event->reminder) {
 			$reminder = new Calendar\EventReminder;
 			$reminder->method = 'popup';
 			$now = new \DateTimeImmutable('', new \DateTimeZone('UTC'));

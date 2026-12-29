@@ -8,7 +8,8 @@ class Event
 	public ?string $location = null;
 	public ?string $description = null;
 
-	public ?string $reminder = null;
+	/** Popup reminder as time before the start, e.g. '+30 minutes'; false = none, null = default reminders of the calendar */
+	public string|false|null $reminder = null;
 	public bool $createMeeting = false;
 	public int $repeatCount = 1;
 
