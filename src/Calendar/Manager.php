@@ -55,11 +55,18 @@ class Manager
 			$blueprint->setRecurrence([$rrule]);
 		}
 
-		$res = $this->service->events->insert($calendarId, $blueprint);
+		$options = [];
 		if ($event->createMeeting) {
-			return $this->createMeeting($res->getId(), $calendarId);
+			$blueprint->setConferenceData(new Calendar\ConferenceData([
+				'createRequest' => new Calendar\CreateConferenceRequest([
+					'requestId' => bin2hex(random_bytes(8)),
+					'conferenceSolutionKey' => new Calendar\ConferenceSolutionKey(['type' => 'hangoutsMeet']),
+				]),
+			]));
+			$options['conferenceDataVersion'] = 1; // without it the API ignores conference data
 		}
-		return $res;
+
+		return $this->service->events->insert($calendarId, $blueprint, $options);
 	}
 
 
@@ -78,24 +85,6 @@ class Manager
 			$data['timeZone'] = $zone;
 		}
 		return new Calendar\EventDateTime($data);
-	}
-
-
-	private function createMeeting(string $eventId, string $calendarId): GoogleEvent
-	{
-		$patch = new GoogleEvent;
-		$patch->setConferenceData(new Calendar\ConferenceData([
-			'createRequest' => new Calendar\CreateConferenceRequest([
-				'requestId' => bin2hex(random_bytes(8)),
-				'conferenceSolutionKey' => new Calendar\ConferenceSolutionKey(['type' => 'hangoutsMeet']),
-			]),
-		]));
-
-		$patchOptions = [
-			'conferenceDataVersion' => 1,
-		];
-
-		return $this->service->events->patch($calendarId, $eventId, $patch, $patchOptions);
 	}
 
 
