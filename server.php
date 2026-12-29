@@ -119,7 +119,11 @@ $instructions = [...$header, implode("\n", $security), ...$hints];
 // request handlers (e.g. completions), and ReferenceHandler needs it to resolve tool instances.
 // Tools are registered by ToolLoader instead of the SDK's discovery, so only the selected ones exist.
 $server = Server::builder()
-	->setServerInfo('google-services', '1.0.0', 'MCP server for Google services (Gmail, Calendar, Slides)')
+	->setServerInfo(
+		'google-services',
+		(string) Composer\InstalledVersions::getPrettyVersion('dg/google-services'),
+		'MCP server for Google services (Gmail, Calendar, Slides)',
+	)
 	// a stdio session lasts as long as the process, the idle run loop would expire it after an hour
 	->setSession(new InMemorySessionStore(ttl: PHP_INT_MAX))
 	->setInstructions(implode("\n\n", $instructions))
