@@ -22,10 +22,10 @@ use function is_array, sprintf;
  *   - ToolCallException: already shaped by the tool itself (auth via getManager, the send-gate, the
  *     attachment sandbox) — rethrown unchanged.
  *   - Google\Service\Exception: it becomes "Google API error: <upstream message>".
- *   - InvalidArgumentException / Nette AssertionException: caller-input errors are self-explanatory,
- *     so the clean message is forwarded without debug noise.
- *   - any other \Throwable (domain Exception, TypeError, "method on null", a bare RuntimeException):
- *     wrapped with message + class + file:line so genuine bugs surface with context.
+ *   - InvalidArgumentException / Nette AssertionException / exceptions of this library: their messages
+ *     are written for the caller, so the clean message is forwarded without debug noise.
+ *   - any other \Throwable (TypeError, "method on null", a bare RuntimeException): wrapped with
+ *     message + class + file:line so genuine bugs surface with context.
  */
 final readonly class McpToolCallGuard implements ReferenceHandlerInterface
 {
@@ -49,7 +49,7 @@ final readonly class McpToolCallGuard implements ReferenceHandlerInterface
 			throw $e;
 		} catch (GoogleException $e) {
 			throw new ToolCallException('Google API error: ' . self::extractGoogleError($e), 0, $e);
-		} catch (\InvalidArgumentException|AssertionException $e) {
+		} catch (\InvalidArgumentException|AssertionException|AuthException|Gmail\Exception|Slides\Exception $e) {
 			throw new ToolCallException($e->getMessage(), 0, $e);
 		} catch (\Throwable $e) {
 			throw new ToolCallException(

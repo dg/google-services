@@ -10,7 +10,8 @@ try/catch. The catch order is a contract — **first match wins**:
    sandbox rejection);
 2. `GoogleException` → `"Google API error: "` + the extracted upstream message
    (`errors[0].message`);
-3. `InvalidArgumentException | AssertionException` → the clean message, no debug noise;
+3. `InvalidArgumentException | AssertionException` and the exceptions of this library → the
+   clean message, no debug noise;
 4. anything else → wrapped with `message + class + file:line`.
 
 Without the guard, any `\Throwable` from a tool becomes an opaque JSON-RPC `-32603`
