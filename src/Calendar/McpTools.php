@@ -6,6 +6,7 @@ use DG\Google\{Access, AccessLevel, ManagerResolver};
 use Google\Service\Calendar\Event as GoogleEvent;
 use Mcp\Schema\ToolAnnotations;
 use Mcp\Server\Capability\Attribute\{McpTool, Schema};
+use function count;
 
 
 class McpTools
@@ -50,6 +51,11 @@ class McpTools
 	 * calendar_list_calendars) to read another. Good for getting an overview of bookings,
 	 * appointments or scheduled terms.
 	 *
+	 * Without timeMin the list begins with the oldest event of the calendar, so pass it to see the
+	 * upcoming ones. `truncated` tells that more than maxResults events match; to get the next ones,
+	 * pass the start of the last event as timeMin. An instance of a recurring event has
+	 * `recurringEventId`, the ID of the whole series.
+	 *
 	 * timeMin / timeMax accept any ISO 8601 / RFC 3339 value (e.g. "2026-06-01" or
 	 * "2026-06-01T00:00:00+02:00"), without an offset in the time zone of the user; omit either
 	 * bound to leave that side open. `query` maps to the
@@ -65,7 +71,7 @@ class McpTools
 	 * @param ?string $query  Free-text filter; null = no filter
 	 * @param string $calendarId  Calendar ID ("primary" or an ID from calendar_list_calendars)
 	 * @param int $maxResults  Max events to return (1..2500)
-	 * @return array{untrustedContent: true, calendarId: string, events: list<array<string, mixed>>}
+	 * @return array{untrustedContent: true, calendarId: string, truncated: bool, events: list<array<string, mixed>>}
 	 */
 	#[Access(AccessLevel::Read)]
 	#[McpTool(
@@ -79,7 +85,7 @@ class McpTools
 		?string $query = null,
 		string $calendarId = 'primary',
 		#[Schema(minimum: 1, maximum: 2500)]
-		int $maxResults = 250,
+		int $maxResults = 50,
 	): array
 	{
 		$manager = $this->getManager();
@@ -88,12 +94,13 @@ class McpTools
 			$timeMax ? self::parseTime($timeMax, 'timeMax', null, $manager) : null,
 			$query,
 			$calendarId,
-			$maxResults,
+			$maxResults + 1,
 		);
 		return [
 			'untrustedContent' => true,
 			'calendarId' => $calendarId,
-			'events' => array_map(self::event(...), $events),
+			'truncated' => count($events) > $maxResults,
+			'events' => array_map(self::event(...), array_slice($events, 0, $maxResults)),
 		];
 	}
 
@@ -372,7 +379,7 @@ class McpTools
 
 
 	/**
-	 * @return array{id: string, summary: ?string, start: ?string, end: ?string, location: ?string, description: ?string, status: ?string, attendees: list<array{email: ?string, displayName: ?string, responseStatus: ?string}>}
+	 * @return array{id: string, recurringEventId: ?string, summary: ?string, start: ?string, end: ?string, location: ?string, description: ?string, hangoutLink: ?string, status: ?string, organizer: ?string, attendees: list<array{email: ?string, displayName: ?string, responseStatus: ?string}>}
 	 */
 	private static function event(GoogleEvent $e): array
 	{
@@ -388,12 +395,15 @@ class McpTools
 		}
 		return [
 			'id' => (string) $e->getId(),
+			'recurringEventId' => $e->getRecurringEventId(),
 			'summary' => $e->getSummary(),
 			'start' => $start->getDateTime() ?: $start->getDate(),
 			'end' => $end->getDateTime() ?: $end->getDate(),
 			'location' => $e->getLocation(),
 			'description' => $e->getDescription(),
+			'hangoutLink' => $e->getHangoutLink(),
 			'status' => $e->getStatus(),
+			'organizer' => $e->getOrganizer()?->getEmail(),
 			'attendees' => $attendees,
 		];
 	}
