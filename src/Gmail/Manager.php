@@ -1018,17 +1018,18 @@ class Manager
 			messageIdHeader: $headers['message-id'] ?? null,
 			referencesHeader: $headers['references'] ?? null,
 			labelIds: $msg->getLabelIds() ?? [],
-			attachments: self::extractAttachments($payload),
+			attachments: self::extractAttachments($payload, $html ?? ''),
 		);
 	}
 
 
 	/**
 	 * Walks the MIME tree and returns metadata for parts that carry an attachmentId.
-	 * Inline parts (Content-Disposition: inline, typically embedded images) are skipped.
+	 * Inline parts displayed by the HTML body (embedded images) are skipped; the others are kept,
+	 * because Apple Mail marks as inline even an attached PDF.
 	 * @return list<array{attachmentId: string, filename: string, mimeType: string, sizeBytes: int}>
 	 */
-	private static function extractAttachments(Gmail\MessagePart $part): array
+	private static function extractAttachments(Gmail\MessagePart $part, string $html): array
 	{
 		$result = [];
 		foreach (self::walkParts($part) as $p) {
@@ -1038,8 +1039,13 @@ class Manager
 			if (!$attachmentId || !$filename) {
 				continue;
 			}
-			$disposition = self::indexHeaders($p->getHeaders())['content-disposition'] ?? '';
-			if (stripos(ltrim($disposition), 'inline') === 0) {
+			$headers = self::indexHeaders($p->getHeaders());
+			$contentId = trim($headers['content-id'] ?? '', '<> ');
+			if (
+				stripos(ltrim($headers['content-disposition'] ?? ''), 'inline') === 0
+				&& $contentId !== ''
+				&& str_contains($html, "cid:$contentId")
+			) {
 				continue;
 			}
 			$result[] = [
