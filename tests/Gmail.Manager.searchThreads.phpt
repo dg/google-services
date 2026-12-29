@@ -13,7 +13,7 @@ function search(array $messages): array
 	$json = fn(array $data) => fn() => new Response(200, ['Content-Type' => 'application/json'], json_encode($data));
 	$server = new GmailServer;
 	$server->overrides = [
-		'GET profile' => $json(['emailAddress' => 'me@example.com']),
+		'GET settings/sendAs' => $json(['sendAs' => [['sendAsEmail' => 'me@example.com']]]),
 		'GET threads' => $json(['threads' => [['id' => 't1']]]),
 		'GET threads/t1' => $json(['id' => 't1', 'messages' => array_map(fn($id, $message) => [
 			'id' => $id,

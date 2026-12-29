@@ -6,7 +6,7 @@ use Tester\Assert;
 require __DIR__ . '/bootstrap.php';
 
 
-function makeManagerWithThread(string $myAddress, Thread $thread): Manager
+function makeManagerWithThread(string $myAddress, Thread $thread, string ...$aliases): Manager
 {
 	// anonymous subclass skips the Gmail client and returns the precanned thread
 	$manager = new class ($thread) extends Manager {
@@ -21,7 +21,7 @@ function makeManagerWithThread(string $myAddress, Thread $thread): Manager
 			return $this->stubThread;
 		}
 	};
-	(new ReflectionProperty(Manager::class, 'myAddress'))->setValue($manager, $myAddress);
+	(new ReflectionProperty(Manager::class, 'myAddresses'))->setValue($manager, [$myAddress, ...$aliases]);
 	return $manager;
 }
 
@@ -146,6 +146,28 @@ test('replying to our own last message addresses its recipients, not ourselves',
 	Assert::contains('Cc: cc@example.com', $raw);
 	// we must not send the follow-up to ourselves
 	Assert::notContains('me@example.com', $head);
+});
+
+
+test('own addresses in another case and aliases are recognized', function () use ($build) {
+	$thread = makeThread(
+		subject: 'Hi',
+		sender: new Recipient('Them@example.com'),
+		to: [new Recipient('Me@Example.com'), new Recipient('them@example.com'), new Recipient('other@example.com')],
+		cc: [new Recipient('Alias@example.com')],
+	);
+	$mail = $build->invoke(makeManagerWithThread('me@example.com', $thread, 'alias@example.com'), 't1', 'body', []);
+	Assert::same(['Them@example.com' => null], $mail->getHeader('To'));
+	Assert::same(['other@example.com' => null], $mail->getHeader('Cc'));
+
+	$thread = makeThread(
+		subject: 'Hi',
+		sender: new Recipient('Alias@example.com'), // sent by us from an alias
+		to: [new Recipient('client@example.com')],
+	);
+	$mail = $build->invoke(makeManagerWithThread('me@example.com', $thread, 'alias@example.com'), 't1', 'body', []);
+	Assert::same(['client@example.com' => null], $mail->getHeader('To'));
+	Assert::null($mail->getHeader('Cc'));
 });
 
 

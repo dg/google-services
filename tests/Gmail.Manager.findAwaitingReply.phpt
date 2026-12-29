@@ -26,7 +26,11 @@ function message(string $from, string $to = '', string $cc = '', array $labelIds
 
 function awaiting(array $messages): array
 {
-	$recipients = (new ReflectionMethod(Manager::class, 'findAwaitingReply'))->invoke(null, $messages, 'me@example.com');
+	$recipients = (new ReflectionMethod(Manager::class, 'findAwaitingReply'))->invoke(
+		null,
+		$messages,
+		['me@example.com', 'alias@example.com'],
+	);
 	return array_map(fn($r) => $r->email, $recipients);
 }
 
@@ -49,6 +53,14 @@ test('a reply of mine addressing someone in To or Cc settles only them', functio
 		message('C <c@example.com>', 'me@example.com'),
 		message('me@example.com', 'a@example.com', 'B <B@Example.com>'),
 		message('A <a@example.com>', 'me@example.com'),
+	]));
+});
+
+
+test('a message sent from an alias is mine', function () {
+	Assert::same([], awaiting([
+		message('A <a@example.com>', 'alias@example.com'),
+		message('Me <Alias@example.com>', 'a@example.com'),
 	]));
 });
 

@@ -32,6 +32,9 @@ class Manager
 
 	private ?string $myAddress = null;
 
+	/** @var ?list<string> */
+	private ?array $myAddresses = null;
+
 
 	public function __construct(
 		private readonly Gmail $service,
@@ -93,7 +96,7 @@ class Manager
 				'snippet' => $last->getSnippet(),
 				'messageCount' => count($messages),
 				'labelIds' => $last->getLabelIds() ?? [],
-				'awaitingReplyFrom' => self::findAwaitingReply($messages, $this->getMyAddress()),
+				'awaitingReplyFrom' => self::findAwaitingReply($messages, $this->getMyAddresses()),
 			];
 		}
 		return ['threads' => $result, 'nextPageToken' => $nextPageToken];
@@ -104,9 +107,10 @@ class Manager
 	 * Senders of messages that no later message of mine addresses in To or Cc; an unsent draft does not count.
 	 * A thread of replies to a BCC mass mail holds several of them, while the search shows only the last one.
 	 * @param  Gmail\Message[]  $messages  in thread order
+	 * @param  list<string>  $myAddresses  lowercase
 	 * @return list<Recipient>
 	 */
-	private static function findAwaitingReply(array $messages, string $myAddress): array
+	private static function findAwaitingReply(array $messages, array $myAddresses): array
 	{
 		$awaiting = [];
 		foreach ($messages as $message) {
@@ -117,7 +121,7 @@ class Manager
 			$sender = self::splitAddressList($headers['from'] ?? '')[0] ?? null;
 			if ($sender === null) {
 				continue;
-			} elseif (strcasecmp($sender->email, $myAddress) !== 0) {
+			} elseif (!in_array(strtolower($sender->email), $myAddresses, true)) {
 				$awaiting[strtolower($sender->email)] = $sender;
 			} else {
 				foreach (self::splitAddressList(($headers['to'] ?? '') . ',' . ($headers['cc'] ?? '')) as $recipient) {
@@ -743,16 +747,33 @@ class Manager
 
 	public function getMyAddress(): string
 	{
-		// Cached for the lifetime of this Manager: address is immutable for a given userId,
-		// and reply-building hits this on every call.
+		// Cached for the lifetime of this Manager: address is immutable for a given userId.
 		return $this->myAddress ??= $this->service->users->getProfile($this->userId)->getEmailAddress();
+	}
+
+
+	/**
+	 * Returns lowercase addresses the user sends mail from: that of the account and the verified aliases.
+	 * @return list<string>
+	 */
+	public function getMyAddresses(): array
+	{
+		if ($this->myAddresses === null) {
+			$this->myAddresses = [];
+			foreach ($this->service->users_settings_sendAs->listUsersSettingsSendAs($this->userId)->getSendAs() as $alias) {
+				if ($alias->getVerificationStatus() !== 'pending') {
+					$this->myAddresses[] = strtolower($alias->getSendAsEmail());
+				}
+			}
+		}
+		return $this->myAddresses;
 	}
 
 
 	/**
 	 * Builds a Nette\Mail\Message reply for the given thread: subject (Re: prefix),
 	 * To/Cc, In-Reply-To and References are derived from the message $messageId, or from
-	 * the last message when null; the user's own address is stripped from Cc.
+	 * the last message when null; the user's own addresses are stripped from Cc.
 	 * @param list<array{filename: string, path: string}> $attachments
 	 */
 	public function createReplyMessage(
@@ -766,11 +787,11 @@ class Manager
 		$thread = $this->fetchThread($threadId, 'metadata');
 		$original = $this->findReplyTarget($thread, $messageId);
 
-		$myAddress = $this->getMyAddress();
+		$myAddresses = $this->getMyAddresses();
 		// Whom to address. Reply-To wins when present. Otherwise reply to the sender — EXCEPT when the
 		// message is our own (we sent it), where Gmail addresses the original recipients instead;
 		// replying "to the sender" there would just mail ourselves.
-		$fromMe = strcasecmp($original->sender->email, $myAddress) === 0;
+		$fromMe = in_array(strtolower($original->sender->email), $myAddresses, true);
 		$tos = match (true) {
 			$original->replyToRecipients !== [] => self::extractEmails($original->replyToRecipients),
 			$fromMe => self::extractEmails($original->toRecipients),
@@ -780,10 +801,11 @@ class Manager
 			// our own message with no To (Bcc-only) leaves nobody to address the reply to
 			throw new Exception("Cannot determine reply recipients: message $original->id in thread $thread->id has no usable To or Reply-To address.");
 		}
-		$ccs = array_values(array_diff(
+		$ccs = array_values(array_udiff(
 			self::extractEmails([...$original->toRecipients, ...$original->ccRecipients]),
 			$tos,
-			[$myAddress],
+			$myAddresses,
+			strcasecmp(...),
 		));
 
 		$mail = self::createMessage(
