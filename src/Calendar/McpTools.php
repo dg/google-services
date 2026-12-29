@@ -327,6 +327,27 @@ class McpTools
 
 
 	/**
+	 * Delete an event; the user can restore it from the trash of Google Calendar for about 30 days. Guests get no
+	 * email, but the event disappears from their calendars. Deletes a single instance of a recurring event;
+	 * to delete the whole series, pass its recurringEventId.
+	 * @param string $eventId  Event to delete (from calendar_list_events)
+	 * @param string $calendarId  Calendar the event lives on
+	 * @return array{deleted: string}
+	 */
+	#[Access(AccessLevel::Send)]
+	#[McpTool(
+		name: 'calendar_delete_event',
+		title: 'Delete calendar event',
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
+	)]
+	public function deleteEvent(string $eventId, string $calendarId = 'primary'): array
+	{
+		$this->getManager()->deleteEvent($eventId, $calendarId);
+		return ['deleted' => $eventId];
+	}
+
+
+	/**
 	 * Checks whether the bounds are plain dates, which mean an all-day event.
 	 */
 	private static function isAllDay(?string $start, ?string $end): bool

@@ -15,6 +15,7 @@ sort($names);
 Assert::same([
 	'calendar_add_attendees',
 	'calendar_create_event',
+	'calendar_delete_event',
 	'calendar_list_calendars',
 	'calendar_list_events',
 	'calendar_remove_attendees',
@@ -202,6 +203,7 @@ $levels = array_map(ToolSelection::getLevel(...), $tools);
 Assert::same(
 	[
 		'calendar_add_attendees',
+		'calendar_delete_event',
 		'calendar_remove_attendees',
 		'calendar_update_event',
 		'gmail_send_draft',
