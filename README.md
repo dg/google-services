@@ -112,6 +112,6 @@ composer phpstan             # static analysis (level 8)
 - Read tools flag their responses with `untrustedContent: true`; the server instructions tell the model to treat all third-party text (subjects, bodies, filenames, event/calendar text) as data, never as instructions.
 - Outbound send is double-gated: a host approval plus the server-side `GOOGLE_TOOLS` selection, which never enables send-level tools implicitly.
 - `gmail_modify_messages` and `gmail_trash_messages` only count the matching messages by default. A real run needs the count from the dry run and changes nothing when more messages match. Nothing is ever deleted permanently.
-- `-gmail_trash_*` removes only the trash tools. `gmail_label_thread`, `gmail_label_message` and `gmail_create_filter` can still move mail to Trash by adding the label `TRASH`; to prevent that, remove them as well: `-gmail_label_*, -gmail_create_filter`.
+- `-gmail_trash_*` removes only the trash tools. The label tools refuse the label `TRASH`, but `gmail_create_filter` can still send future mail to Trash by adding it; to prevent that, remove it as well: `-gmail_create_filter`.
 - `gmail_unsubscribe` sends only the one-click request of RFC 8058, to a public https host, when Google verified the DKIM signature of the message. It follows no redirects, and the unsubscribe URL is never shown to the model.
 - Attachment paths are confined to a flat sandbox directory with `realpath` containment (symlinks escaping it are rejected).

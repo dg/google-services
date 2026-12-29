@@ -128,7 +128,12 @@ Assert::same([
 ], $annotations['gmail_delete_draft']);
 
 
-foreach (['gmail_modify_messages', 'gmail_trash_messages', 'gmail_unsubscribe', 'gmail_delete_filter'] as $name) {
+foreach (
+	[
+		'gmail_modify_messages', 'gmail_trash_messages', 'gmail_unsubscribe',
+		'gmail_delete_filter', 'gmail_update_draft', 'gmail_update_draft_reply',
+	] as $name
+) {
 	Assert::same([
 		'readOnlyHint' => false,
 		'destructiveHint' => true,

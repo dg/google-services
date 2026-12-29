@@ -154,7 +154,7 @@ test('invalid input is refused before any request', function () {
 	Assert::exception(
 		fn() => $tools->modifyMessages('a', ['TRASH'], dryRun: false, expectedCount: 1),
 		InvalidArgumentException::class,
-		'Use gmail_trash_messages to move messages to Trash.',
+		'Use gmail_trash_messages to move mail to Trash.',
 	);
 	foreach ([fn() => $tools->trashMessages('a', dryRun: false), fn() => $tools->modifyMessages('a', ['L1'], dryRun: false)] as $call) {
 		Assert::exception($call, InvalidArgumentException::class, 'A real run needs expectedCount, the count returned by the dry run.');

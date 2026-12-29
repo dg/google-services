@@ -517,7 +517,7 @@ class McpTools
 	#[McpTool(
 		name: 'gmail_update_draft',
 		title: 'Update draft email',
-		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true),
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
 	)]
 	public function updateDraft(
 		string $draftId,
@@ -565,7 +565,7 @@ class McpTools
 	#[McpTool(
 		name: 'gmail_update_draft_reply',
 		title: 'Update draft reply',
-		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true),
+		annotations: new ToolAnnotations(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true),
 	)]
 	public function updateDraftReply(
 		string $draftId,
@@ -771,7 +771,7 @@ class McpTools
 		array $labelIds,
 	): array
 	{
-		$ids = self::validateLabelIds($labelIds);
+		$ids = self::validateAddedLabelIds($labelIds, 'gmail_trash_thread');
 		$this->getManager()->modifyThreadLabels($threadId, add: $ids);
 		return ['threadId' => $threadId, 'added' => $ids];
 	}
@@ -821,7 +821,7 @@ class McpTools
 		array $labelIds,
 	): array
 	{
-		$ids = self::validateLabelIds($labelIds);
+		$ids = self::validateAddedLabelIds($labelIds, 'gmail_trash_messages');
 		$this->getManager()->modifyMessageLabels($messageId, add: $ids);
 		return ['messageId' => $messageId, 'added' => $ids];
 	}
@@ -885,11 +885,8 @@ class McpTools
 		if (!$addLabelIds && !$removeLabelIds) {
 			throw new \InvalidArgumentException('addLabelIds or removeLabelIds must not be empty.');
 		}
-		$add = $addLabelIds ? self::validateLabelIds($addLabelIds) : [];
+		$add = $addLabelIds ? self::validateAddedLabelIds($addLabelIds, 'gmail_trash_messages') : [];
 		$remove = $removeLabelIds ? self::validateLabelIds($removeLabelIds) : [];
-		if (in_array('TRASH', $add, true)) {
-			throw new \InvalidArgumentException('Use gmail_trash_messages to move messages to Trash.');
-		}
 		return $dryRun
 			? $this->previewMessages($query)
 			: [
@@ -1161,5 +1158,20 @@ class McpTools
 			throw new \InvalidArgumentException('labelIds must not be empty.');
 		}
 		return array_map(static fn($id) => (string) $id, array_values($labelIds));
+	}
+
+
+	/**
+	 * Refuses the label TRASH, so that mail gets there only by the trash tools, which the configuration may disable.
+	 * @param mixed[] $labelIds
+	 * @return list<string>
+	 */
+	private static function validateAddedLabelIds(array $labelIds, string $trashTool): array
+	{
+		$ids = self::validateLabelIds($labelIds);
+		if (in_array('TRASH', $ids, true)) {
+			throw new \InvalidArgumentException("Use $trashTool to move mail to Trash.");
+		}
+		return $ids;
 	}
 }
