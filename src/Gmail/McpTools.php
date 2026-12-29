@@ -428,6 +428,8 @@ class McpTools
 	 *   Total raw size capped at 18 MB.
 	 * @param string $messageId  Message of the thread to reply to (messages[].id from gmail_get_thread); default the last one.
 	 *   Pass it when replying to someone other than the last sender, e.g. one of several replies to a BCC mass mail.
+	 * @param string $htmlBody  Optional HTML body. When set, the mail is multipart (text/html + text/plain);
+	 *   leave body empty to auto-derive the plaintext alternative from the HTML.
 	 * @return array{draftId: string}
 	 */
 	#[Access(AccessLevel::Write)]
@@ -442,10 +444,17 @@ class McpTools
 		#[Schema(items: self::AttachmentSchema)]
 		array $attachments = [],
 		string $messageId = '',
+		string $htmlBody = '',
 	): array
 	{
 		$mgr = $this->getManager();
-		$mail = $mgr->createReplyMessage($threadId, $body, $this->validateAttachments($attachments), $messageId === '' ? null : $messageId);
+		$mail = $mgr->createReplyMessage(
+			$threadId,
+			$body,
+			$this->validateAttachments($attachments),
+			$messageId === '' ? null : $messageId,
+			$htmlBody === '' ? null : $htmlBody,
+		);
 		return ['draftId' => $mgr->saveDraft($mail, $threadId)];
 	}
 
@@ -559,6 +568,8 @@ class McpTools
 	 *   Total raw size capped at 18 MB.
 	 * @param string $messageId  Message of the thread to reply to; default the one the draft already answers,
 	 *   or the last one when it answers none.
+	 * @param string $htmlBody  Optional HTML body. When set, the mail is multipart (text/html + text/plain);
+	 *   leave body empty to auto-derive the plaintext alternative from the HTML.
 	 * @return array{draftId: string}
 	 */
 	#[Access(AccessLevel::Write)]
@@ -574,6 +585,7 @@ class McpTools
 		#[Schema(items: self::AttachmentSchema)]
 		array $attachments = [],
 		string $messageId = '',
+		string $htmlBody = '',
 	): array
 	{
 		$mgr = $this->getManager();
@@ -582,6 +594,7 @@ class McpTools
 			$body,
 			$this->validateAttachments($attachments),
 			$messageId === '' ? $mgr->findRepliedMessageId($draftId, $threadId) : $messageId,
+			$htmlBody === '' ? null : $htmlBody,
 		);
 		return ['draftId' => $mgr->updateDraft($draftId, $mail, $threadId)];
 	}
@@ -634,6 +647,8 @@ class McpTools
 	 *   Total raw size capped at 18 MB.
 	 * @param string $messageId  Message of the thread to reply to (messages[].id from gmail_get_thread); default the last one.
 	 *   Pass it when replying to someone other than the last sender, e.g. one of several replies to a BCC mass mail.
+	 * @param string $htmlBody  Optional HTML body. When set, the mail is multipart (text/html + text/plain);
+	 *   leave body empty to auto-derive the plaintext alternative from the HTML.
 	 * @return array{messageId: string}
 	 */
 	#[Access(AccessLevel::Send)]
@@ -648,6 +663,7 @@ class McpTools
 		#[Schema(items: self::AttachmentSchema)]
 		array $attachments = [],
 		string $messageId = '',
+		string $htmlBody = '',
 	): array
 	{
 		return ['messageId' => $this->getManager()->sendReply(
@@ -655,6 +671,7 @@ class McpTools
 			$body,
 			$this->validateAttachments($attachments),
 			$messageId === '' ? null : $messageId,
+			$htmlBody === '' ? null : $htmlBody,
 		)];
 	}
 

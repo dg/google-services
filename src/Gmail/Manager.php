@@ -332,9 +332,15 @@ class Manager
 	 * @param list<array{filename: string, path: string}> $attachments
 	 * @return string  message ID
 	 */
-	public function sendReply(string $threadId, string $body, array $attachments = [], ?string $messageId = null): string
+	public function sendReply(
+		string $threadId,
+		string $body,
+		array $attachments = [],
+		?string $messageId = null,
+		?string $htmlBody = null,
+	): string
 	{
-		$mail = $this->createReplyMessage($threadId, $body, $attachments, $messageId);
+		$mail = $this->createReplyMessage($threadId, $body, $attachments, $messageId, $htmlBody);
 
 		$message = new Gmail\Message;
 		$message->setRaw(self::base64UrlEncode($mail->generateMessage()));
@@ -776,12 +782,14 @@ class Manager
 	 * To/Cc, In-Reply-To and References are derived from the message $messageId, or from
 	 * the last message when null; the user's own addresses are stripped from Cc.
 	 * @param list<array{filename: string, path: string}> $attachments
+	 * @param ?string $htmlBody  as in createMessage()
 	 */
 	public function createReplyMessage(
 		string $threadId,
 		string $body,
 		array $attachments,
 		?string $messageId = null,
+		?string $htmlBody = null,
 	): MailMessage
 	{
 		// metadata-only fetch: we need headers (From/To/Cc/Subject/Message-Id/References), not bodies
@@ -816,6 +824,7 @@ class Manager
 			$ccs,
 			[],
 			$attachments,
+			$htmlBody,
 		);
 		if ($original->messageIdHeader !== null) {
 			$mail->setHeader('In-Reply-To', $original->messageIdHeader);
