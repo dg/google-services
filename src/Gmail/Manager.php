@@ -8,6 +8,7 @@ use GuzzleHttp\Exception\GuzzleException;
 use Nette\Mail\{HtmlComposer, Message as MailMessage};
 use Nette\Utils\{FileSystem, Strings};
 use function count, in_array, is_string, sprintf, strlen;
+use const ENT_HTML5, ENT_QUOTES;
 
 
 class Manager
@@ -93,7 +94,7 @@ class Manager
 				'subject' => $headers['subject'] ?? '',
 				'sender' => $senders[0] ?? new Recipient(''),
 				'date' => (new \DateTimeImmutable)->setTimestamp(intdiv((int) $last->getInternalDate(), 1000)),
-				'snippet' => $last->getSnippet(),
+				'snippet' => self::decodeSnippet($last->getSnippet()),
 				'messageCount' => count($messages),
 				'labelIds' => $last->getLabelIds() ?? [],
 				'awaitingReplyFrom' => self::findAwaitingReply($messages, $this->getMyAddresses()),
@@ -183,7 +184,7 @@ class Manager
 				'subject' => $headers['subject'] ?? '',
 				'to' => self::extractEmails(self::splitAddressList($headers['to'] ?? '')),
 				'date' => (new \DateTimeImmutable)->setTimestamp(intdiv((int) $msg->getInternalDate(), 1000)),
-				'snippet' => $msg->getSnippet(),
+				'snippet' => self::decodeSnippet($msg->getSnippet()),
 			];
 		}
 		return $result;
@@ -1012,7 +1013,7 @@ class Manager
 			ccRecipients: self::splitAddressList($headers['cc'] ?? ''),
 			replyToRecipients: self::splitAddressList($headers['reply-to'] ?? ''),
 			subject: $headers['subject'] ?? '',
-			snippet: $msg->getSnippet(),
+			snippet: self::decodeSnippet($msg->getSnippet()),
 			plaintextBody: $plain,
 			htmlBody: $html,
 			messageIdHeader: $headers['message-id'] ?? null,
@@ -1121,6 +1122,15 @@ class Manager
 
 
 	/**
+	 * Gmail returns the snippet, unlike headers and bodies, escaped for HTML.
+	 */
+	private static function decodeSnippet(?string $snippet): string
+	{
+		return html_entity_decode($snippet ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+	}
+
+
+	/**
 	 * Joins the parts a body may be split into, as Apple Mail does around an attachment. Attached files
 	 * and messages count only when the message has no text of its own.
 	 * @return array{?string, ?string}  [plaintext, html]
@@ -1219,12 +1229,16 @@ class Manager
 
 	/**
 	 * @param Recipient[] $recipients
-	 * @return list<string>  bare email addresses, deduplicated
+	 * @return list<string>  bare email addresses, deduplicated regardless of case
 	 */
 	private static function extractEmails(array $recipients): array
 	{
-		$emails = array_unique(array_column($recipients, 'email'));
-		return array_values(array_filter($emails, fn(string $email) => $email !== ''));
+		$emails = [];
+		foreach ($recipients as $recipient) {
+			$emails[strtolower($recipient->email)] ??= $recipient->email;
+		}
+		unset($emails['']);
+		return array_values($emails);
 	}
 
 

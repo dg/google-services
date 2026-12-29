@@ -171,6 +171,17 @@ test('own addresses in another case and aliases are recognized', function () use
 });
 
 
+test('an address repeated in another case gets a single copy', function () use ($build) {
+	$thread = makeThread(
+		subject: 'Hi',
+		to: [new Recipient('Other@example.com'), new Recipient('other@example.com')],
+		cc: [new Recipient('OTHER@example.com'), new Recipient('cc@example.com')],
+	);
+	$mail = $build->invoke(makeManagerWithThread('me@example.com', $thread), 't1', 'body', []);
+	Assert::same(['Other@example.com' => null, 'cc@example.com' => null], $mail->getHeader('Cc'));
+});
+
+
 test('our own Bcc-only last message is rejected with a clear error', function () use ($build) {
 	$thread = makeThread(
 		subject: 'Hi',
