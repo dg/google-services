@@ -231,6 +231,12 @@ Assert::same(
 );
 
 
+// an enum does not allow null, so the parameter must not offer it as its default
+$schema = $tools['slides_add_slide']->tool->inputSchema;
+Assert::same(['string', 'BLANK'], [$schema['properties']['layout']['type'], $schema['properties']['layout']['default']]);
+Assert::contains('BLANK', $schema['properties']['layout']['enum']);
+
+
 // calendar_create_event is write-level, so it must not be able to invite (and email) guests
 $schema = $tools['calendar_create_event']->tool->inputSchema;
 Assert::false(isset($schema['properties']['attendees']));

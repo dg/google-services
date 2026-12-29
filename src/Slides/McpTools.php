@@ -179,7 +179,7 @@ class McpTools
 	 * with slides_insert_text. To copy an existing slide instead (preserving its elements),
 	 * use slides_duplicate_slide.
 	 * @param string $presentationId  The presentation ID
-	 * @param ?string $layout  Predefined layout (default BLANK)
+	 * @param string $layout  Predefined layout
 	 * @param ?int $insertionIndex  Zero-based position; null = append at the end
 	 * @return array{slideObjectId: string}
 	 */
@@ -192,7 +192,7 @@ class McpTools
 	public function addSlide(
 		string $presentationId,
 		#[Schema(enum: Manager::Layouts)]
-		?string $layout = null,
+		string $layout = 'BLANK',
 		#[Schema(minimum: 0)]
 		?int $insertionIndex = null,
 	): array
@@ -274,12 +274,13 @@ class McpTools
 
 
 	/**
-	 * Move a slide to a new position in the deck. insertionIndex is zero-based and counted against the
-	 * current slide order (before the move): 0 makes it the first slide, 1 the second, and so on.
+	 * Move a slide to a new position in the deck, before the slide that is now at insertionIndex
+	 * (zero-based). 0 makes it the first slide, `slideCount` the last one. The moved slide still counts,
+	 * so towards the end of the deck the index is by one higher: the first slide becomes the second with 2.
 	 * Address the slide by its object ID (from slides_get_presentation), never by its current number.
 	 * @param string $presentationId  The presentation ID
 	 * @param string $slideObjectId  Object ID of the slide to move
-	 * @param int $insertionIndex  Zero-based target position in the current slide order
+	 * @param int $insertionIndex  Zero-based position in the current slide order (before the move)
 	 * @return array{slideObjectId: string, insertionIndex: int}
 	 */
 	#[Access(AccessLevel::Write)]
