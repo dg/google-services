@@ -18,8 +18,8 @@ Read the relevant `docs/internals/` seam - `auth.md`, `mcp-plumbing.md`,
 
 A PHP library wrapping Google APIs (Gmail, Calendar, Meet, Slides) with an
 ergonomic layer over the official `google/apiclient`. It also ships an **MCP server**
-(stdio, single-user) exposing Gmail, read-only Calendar, and Slides read/edit tools
-as tools to Claude and other MCP clients.
+(stdio, single-user) exposing Gmail, Calendar and Slides as tools to Claude and other
+MCP clients. Calendar is read-only by default.
 
 - **PHP Version**: 8.2 - 8.5
 - **Package**: `dg/google-services` (namespace `DG\Google`)

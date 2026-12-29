@@ -95,7 +95,7 @@ final class ToolSelection
 
 
 	/**
-	 * Describes the selection per service, e.g. "gmail 18/20 tools, calendar off, slides 12/12 tools".
+	 * Describes the selection per service, e.g. "calendar off, gmail 25/28 tools, slides 12/12 tools".
 	 * @param  array<string, mixed>  $all
 	 * @param  array<string, mixed>  $selected
 	 */
