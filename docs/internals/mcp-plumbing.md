@@ -14,6 +14,9 @@ try/catch. The catch order is a contract — **first match wins**:
    clean message, no debug noise;
 4. anything else → wrapped with `message + class + file:line`.
 
+It also refuses arguments the tool does not have before the tool runs. The SDK validates only
+the known ones and drops the rest, so a draft would silently miss a mistyped `cc`.
+
 Without the guard, any `\Throwable` from a tool becomes an opaque JSON-RPC `-32603`
 with no message. The trap: the typed `catch`es look like dead code to PHPStan because
 the SDK interface under-declares `@throws` — deliberately scoped-ignored in

@@ -32,6 +32,24 @@ function callTool(Closure $tool, array $arguments = []): mixed
 }
 
 
+test('unknown arguments are refused before the tool runs', function () {
+	$called = false;
+	$tool = function () use (&$called) {
+		$called = true;
+		return 'result';
+	};
+	Assert::same('result', callTool($tool, ['threadId' => 't1', 'body' => 'x', '_session' => null, '_request' => null]));
+
+	$called = false;
+	Assert::exception(
+		fn() => callTool($tool, ['threadId' => 't1', 'cc' => [], 'html' => '', '_session' => null]),
+		ToolCallException::class,
+		'Unknown parameter cc, html, nothing was done. test_tool accepts threadId, body.',
+	);
+	Assert::false($called);
+});
+
+
 test('messages written for the caller are passed clean', function () {
 	foreach ([
 		new InvalidArgumentException('Problem.'),

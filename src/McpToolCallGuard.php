@@ -3,7 +3,8 @@
 namespace DG\Google;
 
 use Google\Service\Exception as GoogleException;
-use Mcp\Server\Capability\Registry\{ElementReference, ReferenceHandlerInterface};
+use Mcp\Schema\Tool;
+use Mcp\Server\Capability\Registry\{ElementReference, ReferenceHandlerInterface, ToolReference};
 use Mcp\Server\Exception\ToolCallException;
 use Nette\Utils\AssertionException;
 use function is_array, sprintf;
@@ -29,6 +30,10 @@ use function is_array, sprintf;
  */
 final readonly class McpToolCallGuard implements ReferenceHandlerInterface
 {
+	/** added to the arguments by the SDK */
+	private const InternalArguments = ['_session', '_request'];
+
+
 	public function __construct(
 		private ReferenceHandlerInterface $handler,
 	) {
@@ -40,6 +45,10 @@ final readonly class McpToolCallGuard implements ReferenceHandlerInterface
 	 */
 	public function handle(ElementReference $reference, array $arguments): mixed
 	{
+		if ($reference instanceof ToolReference) {
+			self::checkArguments($reference->tool, $arguments);
+		}
+
 		// The typed catches are reachable (the handler runs tool code via reflection); PHPStan
 		// flags them dead because the SDK interface under-declares @throws — scoped-ignored in phpstan.neon.
 		try {
@@ -57,6 +66,25 @@ final readonly class McpToolCallGuard implements ReferenceHandlerInterface
 				0,
 				$e,
 			);
+		}
+	}
+
+
+	/**
+	 * Refuses arguments the tool does not have. The SDK ignores them, so e.g. a mistyped `cc` would be lost silently.
+	 * @param array<string, mixed> $arguments
+	 */
+	private static function checkArguments(Tool $tool, array $arguments): void
+	{
+		$known = array_keys((array) ($tool->inputSchema['properties'] ?? []));
+		$unknown = array_diff(array_keys($arguments), $known, self::InternalArguments);
+		if ($unknown) {
+			throw new ToolCallException(sprintf(
+				'Unknown parameter %s, nothing was done. %s accepts %s.',
+				implode(', ', $unknown),
+				$tool->name,
+				$known ? implode(', ', $known) : 'no parameters',
+			));
 		}
 	}
 
