@@ -198,17 +198,22 @@ class Manager
 
 
 	/**
-	 * Inserts $text into a shape at $insertionIndex (zero-based, in UTF-16 code units).
+	 * Inserts $text into a shape at $insertionIndex (zero-based, in UTF-16 code units), or at the end when null.
 	 * The target $objectId must be a text-bearing shape (table cells are not supported here).
 	 */
 	public function insertText(
 		string $presentationId,
 		string $objectId,
 		string $text,
-		int $insertionIndex = 0,
+		?int $insertionIndex = 0,
 		?string $requiredRevisionId = null,
 	): void
 	{
+		if ($insertionIndex === null) {
+			$presentation = $this->getPresentation($presentationId, self::ContentFields);
+			$insertionIndex = self::utf16Length(self::stripTrailingNewline(self::requireShapeText($presentation, $objectId)));
+			$requiredRevisionId ??= $presentation->getRevisionId();
+		}
 		$insert = new InsertTextRequest([
 			'objectId' => $objectId,
 			'text' => $text,

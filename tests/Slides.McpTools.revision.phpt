@@ -19,11 +19,12 @@ function getRevisions(Closure $call): array
 test('an edit computed from a read requires the revision of that read', function () {
 	Assert::same(['rev1', 'rev2'], getRevisions(fn(McpTools $tools) => $tools->setShapeText('p', 'x', 'Hi')));
 	Assert::same(['rev1', 'rev2'], getRevisions(fn(McpTools $tools) => $tools->formatText('p', 'x', 'Hello', bold: true)));
+	Assert::same(['rev1', 'rev2'], getRevisions(fn(McpTools $tools) => $tools->insertText('p', 'x', 'Hi')));
 });
 
 
 test('the other edits require none', function () {
-	Assert::same([null, 'rev2'], getRevisions(fn(McpTools $tools) => $tools->insertText('p', 'x', 'Hi')));
+	Assert::same([null, 'rev2'], getRevisions(fn(McpTools $tools) => $tools->insertText('p', 'x', 'Hi', 0)));
 	Assert::same([null, 'rev2'], getRevisions(fn(McpTools $tools) => $tools->replaceAllText('p', 'Hello', 'Hi')));
 });
 
@@ -33,6 +34,7 @@ test('the given revision has precedence', function () {
 		fn(McpTools $tools) => $tools->setShapeText('p', 'x', 'Hi', revisionId: 'rev0'),
 		fn(McpTools $tools) => $tools->formatText('p', 'x', 'Hello', bold: true, revisionId: 'rev0'),
 		fn(McpTools $tools) => $tools->insertText('p', 'x', 'Hi', 0, 'rev0'),
+		fn(McpTools $tools) => $tools->insertText('p', 'x', 'Hi', revisionId: 'rev0'),
 		fn(McpTools $tools) => $tools->replaceAllText('p', 'Hello', 'Hi', revisionId: 'rev0'),
 	] as $call) {
 		Assert::same(['rev0', 'rev2'], getRevisions($call));

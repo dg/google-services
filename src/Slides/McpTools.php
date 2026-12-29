@@ -344,8 +344,8 @@ class McpTools
 
 
 	/**
-	 * Insert text into a text-bearing shape, at insertionIndex (zero-based, counted in UTF-16 code
-	 * units — beware emoji and other non-BMP characters count as 2). The target objectId must be a
+	 * Insert text into a text-bearing shape: at its end, or at insertionIndex. Appended text continues the
+	 * last paragraph, start it with a newline to begin another one. The target objectId must be a
 	 * shape that accepts text (find it with slides_get_presentation); table cells are not supported.
 	 * This only inserts (appends/splices); to overwrite a shape's whole text use
 	 * slides_set_shape_text, and to change one word across the deck use slides_replace_all_text
@@ -357,7 +357,8 @@ class McpTools
 	 * @param string $presentationId  The presentation ID
 	 * @param string $objectId  Object ID of the target shape
 	 * @param string $text  Text to insert (newline = new paragraph; \v = soft line break)
-	 * @param int $insertionIndex  Zero-based insertion offset in UTF-16 code units
+	 * @param ?int $insertionIndex  Zero-based offset in UTF-16 code units (emoji and other non-BMP characters
+	 *   count as 2); 0 = at the beginning, null = at the end
 	 * @param ?string $revisionId  Optional revisionId (from slides_get_presentation) for optimistic locking:
 	 *   the edit is rejected if the deck changed since; the result carries the new one for the next edit
 	 * @return array{objectId: string, revisionId: ?string}
@@ -373,7 +374,7 @@ class McpTools
 		string $objectId,
 		string $text,
 		#[Schema(minimum: 0)]
-		int $insertionIndex = 0,
+		?int $insertionIndex = null,
 		?string $revisionId = null,
 	): array
 	{
