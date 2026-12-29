@@ -12,8 +12,10 @@ Requires PHP 8.2–8.5. See `AGENTS.md` for the detailed architecture notes.
 ## Installation
 
 ```bash
-composer install
+composer require dg/google-services
 ```
+
+In a clone of the repository, run `composer install` instead.
 
 ## Supported Versions
 
