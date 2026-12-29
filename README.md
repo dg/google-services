@@ -44,12 +44,6 @@ The flow also asks for one optional scope, `gmail.settings.basic`, which only `g
 `gmail_delete_filter` need. A token issued without it keeps working for everything else; those two tools
 then fail with a message telling you to re-run the authorization.
 
-> **Upgrading an existing install:** the server now requests the full `Calendar` scope (for
-> `calendar_create_event`) instead of read-only. An existing `token.json` granted only
-> `calendar.readonly` no longer covers the required scopes, so **every** tool call (Gmail and Slides
-> included, since authentication is shared) will fail with a clear "missing required scope" error until
-> you re-run `php demo/authenticate.php`.
-
 ## Running the MCP server
 
 ```bash
@@ -70,7 +64,7 @@ Configuration is via environment variables (an MCP host passes them through its 
 Every tool has an access level, and each level includes the lower ones:
 
 - **read** – only reads (search, get, list),
-- **write** – changes in your own account nobody else sees (drafts, labels, filters, archive/trash, slide edits, new events),
+- **write** – changes that address nobody else (drafts, labels, filters, archive/trash, slide edits, new events); in a shared calendar or presentation its other users see them, of course,
 - **send** – something reaches third parties (`gmail_send_draft`, `gmail_send_reply`, `gmail_unsubscribe`, and every change of an existing event, because Google propagates it into the calendars of the guests).
 
 `GOOGLE_TOOLS` is a comma-separated list of rules applied left to right, starting from nothing:
@@ -84,7 +78,7 @@ Every tool has an access level, and each level includes the lower ones:
 | `default` | the default selection `gmail, calendar:read, slides` (cannot be negated) |
 | `-rule` | removes tools instead (a service is removed as `-gmail`, without a level) |
 
-**Nothing reaches third parties unless you name it:** send-level tools are enabled only by `service:send` or by their full name.
+**Nothing is sent to third parties unless you name it:** send-level tools are enabled only by `service:send` or by their full name.
 
 ```
 slides                                  # Slides only, e.g. for a project working on presentations

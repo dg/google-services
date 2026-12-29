@@ -11,7 +11,7 @@ enum AccessLevel: string
 	/** only reads */
 	case Read = 'read';
 
-	/** changes the user's own account, invisible to anybody else */
+	/** changes the user's own account without addressing anybody else */
 	case Write = 'write';
 
 	/** something leaves the account and reaches third parties */
