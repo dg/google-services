@@ -21,7 +21,7 @@ ergonomic layer over the official `google/apiclient`. It also ships an **MCP ser
 (stdio, single-user) exposing Gmail, Calendar and Slides as tools to Claude and other
 MCP clients. Calendar is read-only by default.
 
-- **PHP Version**: 8.2 - 8.5
+- **PHP Version**: 8.2 - 8.6
 - **Package**: `dg/google-services` (namespace `DG\Google`)
 
 ## Essential Commands
