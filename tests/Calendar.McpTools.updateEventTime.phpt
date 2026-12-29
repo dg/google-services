@@ -70,5 +70,9 @@ test('the time zone applies to both bounds', function () use ($update) {
 
 test('a call that would change nothing or set the current time is refused', function () use ($update) {
 	Assert::exception(fn() => $update('event'), InvalidArgumentException::class, 'Pass start, end or both.');
-	Assert::exception(fn() => $update('event', end: ''), InvalidArgumentException::class, 'end must not be empty.');
+	Assert::exception(
+		fn() => $update('event', end: ''),
+		InvalidArgumentException::class,
+		"Invalid end '', expected an existing time in ISO 8601, e.g. '2026-06-01T10:00:00+02:00'.",
+	);
 });

@@ -12,6 +12,7 @@ class Manager
 {
 	public const PrimaryCalendar = 'primary';
 	private readonly Calendar $service;
+	private ?\DateTimeZone $timeZone = null;
 
 
 	public function __construct(
@@ -27,8 +28,8 @@ class Manager
 		$calendarId ??= $this->calendarId;
 		$blueprint = new GoogleEvent;
 		$blueprint->setSummary($event->summary);
-		$blueprint->setStart(self::eventDateTime($event->start));
-		$blueprint->setEnd(self::eventDateTime($event->end));
+		$blueprint->setStart(self::eventDateTime($event->start, $event->allDay));
+		$blueprint->setEnd(self::eventDateTime($event->end, $event->allDay));
 		if ($event->location !== null) {
 			$blueprint->setLocation($event->location);
 		}
@@ -75,16 +76,19 @@ class Manager
 	/**
 	 * Builds an EventDateTime whose `dateTime` carries the offset (RFC 3339). `timeZone` is set only
 	 * when the datetime's zone is a real IANA name: a datetime built from an offset string reports its
-	 * zone as a numeric offset ("+02:00"), which Calendar's `timeZone` field rejects (it wants an IANA
-	 * identifier and needs one for recurrence). In that case the offset already lives in `dateTime`, so
-	 * `timeZone` is omitted rather than filled with an invalid value.
+	 * zone as a numeric offset ("+02:00") or an abbreviation ("Z"), which Calendar's `timeZone` field
+	 * rejects (it wants an IANA identifier and needs one for recurrence). In that case the offset already
+	 * lives in `dateTime`, so `timeZone` is omitted rather than filled with an invalid value.
 	 */
-	private static function eventDateTime(\DateTimeInterface $dt): Calendar\EventDateTime
+	private static function eventDateTime(\DateTimeInterface $dt, bool $allDay = false): Calendar\EventDateTime
 	{
+		if ($allDay) {
+			return new Calendar\EventDateTime(['date' => $dt->format('Y-m-d')]);
+		}
 		$data = ['dateTime' => $dt->format(\DateTimeInterface::RFC3339)];
-		$zone = $dt->getTimezone()->getName();
-		if (!preg_match('~^[+-]\d{2}:\d{2}$~', $zone)) {
-			$data['timeZone'] = $zone;
+		$zone = $dt->getTimezone();
+		if ($zone->getLocation() !== false) { // only an IANA zone has a location
+			$data['timeZone'] = $zone->getName();
 		}
 		return new Calendar\EventDateTime($data);
 	}
@@ -253,6 +257,15 @@ class Manager
 		} while ($pageToken !== null);
 
 		return $calendars;
+	}
+
+
+	/**
+	 * Returns the time zone the user has set in Google Calendar.
+	 */
+	public function getTimeZone(): \DateTimeZone
+	{
+		return $this->timeZone ??= new \DateTimeZone($this->service->settings->get('timezone')->getValue());
 	}
 
 

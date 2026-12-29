@@ -26,6 +26,13 @@ test('offset-only datetime omits timeZone (offset lives in dateTime)', function 
 });
 
 
+test('an abbreviation is not a zone name', function () use ($build) {
+	$edt = $build(new DateTimeImmutable('2026-06-01T10:00:00Z'));
+	Assert::null($edt->getTimeZone());
+	Assert::same('2026-06-01T10:00:00+00:00', $edt->getDateTime());
+});
+
+
 test('UTC counts as a valid zone name', function () use ($build) {
 	$dt = new DateTimeImmutable('2026-06-01T10:00:00', new DateTimeZone('UTC'));
 	Assert::same('UTC', $build($dt)->getTimeZone());

@@ -51,7 +51,8 @@ class McpTools
 	 * appointments or scheduled terms.
 	 *
 	 * timeMin / timeMax accept any ISO 8601 / RFC 3339 value (e.g. "2026-06-01" or
-	 * "2026-06-01T00:00:00+02:00"); omit either bound to leave that side open. `query` maps to the
+	 * "2026-06-01T00:00:00+02:00"), without an offset in the time zone of the user; omit either
+	 * bound to leave that side open. `query` maps to the
 	 * Google Calendar API `events.list` free-text `q` parameter (matches summary, description,
 	 * location, attendees) — note it is case-insensitive but accent-sensitive for non-ASCII text.
 	 * Query syntax reference: https://developers.google.com/workspace/calendar/api/v3/reference/events/list
@@ -81,9 +82,10 @@ class McpTools
 		int $maxResults = 250,
 	): array
 	{
-		$events = $this->getManager()->getEvents(
-			self::parseTime($timeMin, 'timeMin'),
-			self::parseTime($timeMax, 'timeMax'),
+		$manager = $this->getManager();
+		$events = $manager->getEvents(
+			$timeMin ? self::parseTime($timeMin, 'timeMin', null, $manager) : null,
+			$timeMax ? self::parseTime($timeMax, 'timeMax', null, $manager) : null,
 			$query,
 			$calendarId,
 			$maxResults,
@@ -129,14 +131,13 @@ class McpTools
 
 
 	/**
-	 * Create a calendar event. Times accept ISO 8601 / RFC 3339; include an offset (e.g.
-	 * "2026-06-01T10:00:00+02:00") or pass timeZone (IANA, e.g. "Europe/Prague") to disambiguate a
-	 * bare local time. Optionally attach a Google Meet link, add a reminder, and repeat the event
-	 * daily. To invite guests, call calendar_add_attendees afterwards.
+	 * Create a calendar event. Plain dates (e.g. "2026-06-01") make it an all-day event, whose end is
+	 * exclusive: a single day ends on the next one. Optionally attach a Google Meet link, add a reminder,
+	 * and repeat the event daily. To invite guests, call calendar_add_attendees afterwards.
 	 * @param string $summary  Event title
-	 * @param string $start  Start time (ISO 8601)
-	 * @param string $end  End time (ISO 8601)
-	 * @param ?string $timeZone  IANA time zone applied to start/end when they carry no offset; null = server default
+	 * @param string $start  Start time (ISO 8601, e.g. "2026-06-01T10:00" or "2026-06-01T10:00:00+02:00") or date
+	 * @param string $end  End time (ISO 8601) or date
+	 * @param ?string $timeZone  IANA time zone (e.g. "Europe/Prague") of start/end; null = that of the user
 	 * @param ?string $location  Optional location
 	 * @param ?string $description  Optional description
 	 * @param bool $createMeeting  Attach a Google Meet conference link
@@ -173,8 +174,23 @@ class McpTools
 			throw new \InvalidArgumentException('summary must not be empty.');
 		}
 
-		$tz = $timeZone !== null ? new \DateTimeZone($timeZone) : null;
-		$event = new Event($summary, self::parseRequiredTime($start, 'start', $tz), self::parseRequiredTime($end, 'end', $tz));
+		$allDay = self::isDate($start);
+		if ($allDay !== self::isDate($end)) {
+			throw new \InvalidArgumentException('Pass start and end both as dates (an all-day event) or both as times.');
+		} elseif ($allDay) {
+			$timeZone = 'UTC'; // a date is the same in every zone
+		}
+
+		$manager = $this->getManager();
+		if ($repeatCount > 1) {
+			$timeZone ??= $manager->getTimeZone()->getName(); // an offset does not say when the clocks change
+		}
+		$event = new Event(
+			$summary,
+			self::parseTime($start, 'start', $timeZone, $manager),
+			self::parseTime($end, 'end', $timeZone, $manager),
+		);
+		$event->allDay = $allDay;
 		$event->location = $location;
 		$event->description = $description;
 		$event->createMeeting = $createMeeting;
@@ -186,7 +202,7 @@ class McpTools
 			$event->reminder = $reminderMinutes > 0 ? "+$reminderMinutes minutes" : false;
 		}
 
-		$created = $this->getManager()->createEvent($event, $calendarId);
+		$created = $manager->createEvent($event, $calendarId);
 		return [
 			'id' => (string) $created->getId(),
 			'htmlLink' => $created->getHtmlLink(),
@@ -260,7 +276,7 @@ class McpTools
 	 * @param string $eventId  Event to modify (from calendar_list_events)
 	 * @param ?string $start  New start time (ISO 8601); null = keep
 	 * @param ?string $end  New end time (ISO 8601); null = keep
-	 * @param ?string $timeZone  IANA time zone applied to start/end when they carry no offset; null = server default
+	 * @param ?string $timeZone  IANA time zone (e.g. "Europe/Prague") of start/end; null = that of the user
 	 * @param string $calendarId  Calendar the event lives on
 	 * @return array{untrustedContent: true, event: array<string, mixed>}
 	 */
@@ -282,11 +298,11 @@ class McpTools
 			throw new \InvalidArgumentException('Pass start, end or both.');
 		}
 
-		$tz = $timeZone !== null ? new \DateTimeZone($timeZone) : null;
-		$updated = $this->getManager()->updateTime(
+		$manager = $this->getManager();
+		$updated = $manager->updateTime(
 			$eventId,
-			$start !== null ? self::parseRequiredTime($start, 'start', $tz) : null,
-			$end !== null ? self::parseRequiredTime($end, 'end', $tz) : null,
+			$start !== null ? self::parseTime($start, 'start', $timeZone, $manager) : null,
+			$end !== null ? self::parseTime($end, 'end', $timeZone, $manager) : null,
 			$calendarId,
 		);
 		return [
@@ -316,17 +332,42 @@ class McpTools
 	}
 
 
-	private static function parseRequiredTime(string $value, string $param, ?\DateTimeZone $tz): \DateTimeImmutable
+	/**
+	 * Parses an ISO 8601 time. One without an offset is in $timeZone, by default in that of the user.
+	 */
+	private static function parseTime(
+		string $value,
+		string $param,
+		?string $timeZone,
+		Manager $manager,
+	): \DateTimeImmutable
 	{
-		if (trim($value) === '') {
-			// new DateTimeImmutable('') silently yields "now"; a required time must be given explicitly.
-			throw new \InvalidArgumentException("$param must not be empty.");
+		$info = date_parse($value);
+		if (
+			$info['year'] === false
+			|| $info['day'] === false
+			|| isset($info['relative'])
+			|| $info['error_count']
+			|| $info['warning_count'] // a day that does not exist would roll over to the next month
+		) {
+			throw new \InvalidArgumentException("Invalid $param '$value', expected an existing time in ISO 8601, e.g. '2026-06-01T10:00:00+02:00'.");
 		}
+
 		try {
-			return new \DateTimeImmutable($value, $tz);
+			$zone = $timeZone === null ? null : new \DateTimeZone($timeZone);
 		} catch (\Throwable $e) {
-			throw new \InvalidArgumentException("Invalid $param datetime: $value", 0, $e);
+			throw new \InvalidArgumentException("Unknown time zone '$timeZone', expected an IANA name, e.g. 'Europe/Prague'.", 0, $e);
 		}
+
+		$hasOffset = $info['is_localtime'];
+		$time = new \DateTimeImmutable($value, $hasOffset ? null : $zone ?? $manager->getTimeZone());
+		return $zone === null ? $time : $time->setTimezone($zone);
+	}
+
+
+	private static function isDate(string $value): bool
+	{
+		return (bool) preg_match('~^\d{4}-\d\d-\d\d$~D', $value);
 	}
 
 
@@ -355,18 +396,5 @@ class McpTools
 			'status' => $e->getStatus(),
 			'attendees' => $attendees,
 		];
-	}
-
-
-	private static function parseTime(?string $value, string $param): ?\DateTimeImmutable
-	{
-		if ($value === null || trim($value) === '') {
-			return null;
-		}
-		try {
-			return new \DateTimeImmutable($value);
-		} catch (\Throwable $e) {
-			throw new \InvalidArgumentException("Invalid $param datetime: $value", 0, $e);
-		}
 	}
 }

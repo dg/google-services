@@ -5,6 +5,8 @@ namespace DG\Google\Calendar;
 
 class Event
 {
+	/** Only the dates of $start and $end count, the end is exclusive */
+	public bool $allDay = false;
 	public ?string $location = null;
 	public ?string $description = null;
 
