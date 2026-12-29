@@ -198,7 +198,7 @@ class McpTools
 
 	/**
 	 * Invite one or more attendees to an existing event. Only newly-added attendees are emailed (the
-	 * existing guest list is not re-notified).
+	 * existing guest list is not re-notified) and listed in `added`.
 	 * @param string $eventId  Event to modify (from calendar_list_events)
 	 * @param list<string> $attendees  Attendee email addresses to invite
 	 * @param bool $sendNotifications  Email the newly-added attendees
@@ -219,13 +219,16 @@ class McpTools
 		string $calendarId = 'primary',
 	): array
 	{
-		$this->getManager()->addAttendees($eventId, $attendees, $sendNotifications, $calendarId);
-		return ['eventId' => $eventId, 'added' => $attendees];
+		return [
+			'eventId' => $eventId,
+			'added' => $this->getManager()->addAttendees($eventId, $attendees, $sendNotifications, $calendarId),
+		];
 	}
 
 
 	/**
-	 * Remove one or more attendees from an existing event (no notifications are sent).
+	 * Remove one or more attendees from an existing event (no notifications are sent); `removed` lists those
+	 * who were on it.
 	 * @param string $eventId  Event to modify
 	 * @param list<string> $attendees  Attendee email addresses to remove
 	 * @param string $calendarId  Calendar the event lives on
@@ -244,8 +247,10 @@ class McpTools
 		string $calendarId = 'primary',
 	): array
 	{
-		$this->getManager()->removeAttendees($eventId, $attendees, $calendarId);
-		return ['eventId' => $eventId, 'removed' => $attendees];
+		return [
+			'eventId' => $eventId,
+			'removed' => $this->getManager()->removeAttendees($eventId, $attendees, $calendarId),
+		];
 	}
 
 

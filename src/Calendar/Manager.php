@@ -88,13 +88,16 @@ class Manager
 	}
 
 
-	/** @param  string[]  $emails */
+	/**
+	 * @param  string[]  $emails
+	 * @return list<string>  those who were not attending yet
+	 */
 	public function addAttendees(
 		string $eventId,
 		array $emails,
 		bool $sendNotifications = false,
 		?string $calendarId = null,
-	): void
+	): array
 	{
 		$calendarId ??= $this->calendarId;
 		$event = $this->service->events->get($calendarId, $eventId);
@@ -113,7 +116,7 @@ class Manager
 		);
 
 		if (!$newAttendees) {
-			return;
+			return [];
 		}
 
 		$merged = [...$existing, ...$newAttendees];
@@ -121,7 +124,7 @@ class Manager
 		if (!$sendNotifications || !$existing) {
 			$event->setAttendees($merged);
 			$this->service->events->update($calendarId, $eventId, $event, ['sendUpdates' => $sendNotifications ? 'all' : 'none']);
-			return;
+			return $newEmails;
 		}
 
 		// Google's sendUpdates=all would notify everyone on the event. Detach the old crowd silently,
@@ -138,34 +141,39 @@ class Manager
 			$event->setAttendees($merged);
 			$update('none');
 		}
+		return $newEmails;
 	}
 
 
-	/** @param  string[]  $emails */
-	public function removeAttendees(string $eventId, array $emails, ?string $calendarId = null): void
+	/**
+	 * @param  string[]  $emails
+	 * @return list<string>  those who were attending
+	 */
+	public function removeAttendees(string $eventId, array $emails, ?string $calendarId = null): array
 	{
 		$calendarId ??= $this->calendarId;
 		$event = $this->service->events->get($calendarId, $eventId);
 		$emails = $this->normalizeEmails($emails);
 		$attendees = $event->getAttendees() ?? [];
-		$removedAny = false;
+		$removed = [];
 		foreach ($attendees as $key => $attendee) {
 			if ($attendee instanceof EventAttendee
 				&& $attendee->getEmail()
 				&& isset($emails[strtolower($attendee->getEmail())])
 			) {
 				unset($attendees[$key]);
-				$removedAny = true;
+				$removed[] = $attendee->getEmail();
 			}
 		}
 
-		if (!$removedAny) {
-			return;
+		if (!$removed) {
+			return [];
 		}
 
 		$event->setAttendees(array_values($attendees));
 		$updateOptions = ['sendUpdates' => 'none'];
 		$this->service->events->update($calendarId, $eventId, $event, $updateOptions);
+		return $removed;
 	}
 
 
