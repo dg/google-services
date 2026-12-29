@@ -243,14 +243,14 @@ class McpTools
 
 
 	/**
-	 * Remove one or more attendees from an existing event (no notifications are sent); `removed` lists those
-	 * who were on it.
+	 * Remove one or more attendees from an existing event; `removed` lists those who were on it. They get no
+	 * email, but the event changes in the calendars of all guests.
 	 * @param string $eventId  Event to modify
 	 * @param list<string> $attendees  Attendee email addresses to remove
 	 * @param string $calendarId  Calendar the event lives on
 	 * @return array{eventId: string, removed: list<string>}
 	 */
-	#[Access(AccessLevel::Write)]
+	#[Access(AccessLevel::Send)]
 	#[McpTool(
 		name: 'calendar_remove_attendees',
 		title: 'Remove event attendees',
@@ -273,7 +273,7 @@ class McpTools
 	/**
 	 * Change the title, location, description, start or end of an event. What is omitted stays as it is, so
 	 * moving an event without changing its length takes both start and end. An all-day event takes dates,
-	 * the others times. No notifications are sent. Changes a single instance
+	 * the others times. Guests get no email, but see the change in their calendars. Changes a single instance
 	 * of a recurring event; to change the whole series, pass its recurringEventId.
 	 * @param string $eventId  Event to modify (from calendar_list_events)
 	 * @param ?string $summary  New title
@@ -285,7 +285,7 @@ class McpTools
 	 * @param string $calendarId  Calendar the event lives on
 	 * @return array{untrustedContent: true, event: array<string, mixed>}
 	 */
-	#[Access(AccessLevel::Write)]
+	#[Access(AccessLevel::Send)]
 	#[McpTool(
 		name: 'calendar_update_event',
 		title: 'Update calendar event',

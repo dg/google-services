@@ -200,7 +200,14 @@ Assert::same(['messageId', 'attachmentId'], $schema['required']);
 // every tool declares its access level; everything that reaches third parties is Send
 $levels = array_map(ToolSelection::getLevel(...), $tools);
 Assert::same(
-	['calendar_add_attendees', 'gmail_send_draft', 'gmail_send_reply', 'gmail_unsubscribe'],
+	[
+		'calendar_add_attendees',
+		'calendar_remove_attendees',
+		'calendar_update_event',
+		'gmail_send_draft',
+		'gmail_send_reply',
+		'gmail_unsubscribe',
+	],
 	array_keys(array_filter($levels, fn($level) => $level === AccessLevel::Send)),
 );
 Assert::same(

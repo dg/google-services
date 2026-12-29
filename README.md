@@ -70,8 +70,8 @@ Configuration is via environment variables (an MCP host passes them through its 
 Every tool has an access level, and each level includes the lower ones:
 
 - **read** – only reads (search, get, list),
-- **write** – changes in your own account nobody else sees (drafts, labels, filters, archive/trash, slide edits, events without guests),
-- **send** – something reaches third parties (`gmail_send_draft`, `gmail_send_reply`, `gmail_unsubscribe`, `calendar_add_attendees`).
+- **write** – changes in your own account nobody else sees (drafts, labels, filters, archive/trash, slide edits, new events),
+- **send** – something reaches third parties (`gmail_send_draft`, `gmail_send_reply`, `gmail_unsubscribe`, and every change of an existing event, because Google propagates it into the calendars of the guests).
 
 `GOOGLE_TOOLS` is a comma-separated list of rules applied left to right, starting from nothing:
 

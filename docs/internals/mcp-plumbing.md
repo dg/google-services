@@ -38,7 +38,8 @@ only the selected ones. Security-relevant, non-local design choices:
   must therefore not hide a send behind a parameter; that is why
   `calendar_create_event` has no attendees (guests go through `calendar_add_attendees`)
   and `gmail_create_filter` cannot forward. `gmail_unsubscribe` is a send too: it contacts
-  the sender's server.
+  the sender's server. So is every change of an existing event: `sendUpdates=none` only
+  suppresses the emails, Google propagates the change into the calendars of the guests anyway.
 - **A bulk tool previews by default.** `gmail_modify_messages` and `gmail_trash_messages`
   have `dryRun = true`, and the real run requires `expectedCount` from the dry run, so a
   query wider than the model thought changes nothing.
