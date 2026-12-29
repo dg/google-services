@@ -256,14 +256,18 @@ class Authenticator
 	private function saveToken(array $accessToken): void
 	{
 		$tokenPath = $this->tokenDir . '/token.json';
-		// atomic: write to a sibling tmp file and rename, so a crash mid-write cannot corrupt token.json
-		$tmpPath = $tokenPath . '.tmp';
+		// atomic: write to a sibling tmp file and rename, so a crash mid-write cannot corrupt token.json;
+		// the file belongs to this process, because more servers may store the token at the same time
+		$tmpPath = $tokenPath . '.' . getmypid() . '.tmp';
 		if (file_put_contents($tmpPath, json_encode($accessToken)) === false) {
 			throw new AuthException('Failed to save token to file: ' . $tmpPath);
 		}
-		if (!rename($tmpPath, $tokenPath)) {
-			@unlink($tmpPath); // @ file may not exist
-			throw new AuthException('Failed to rename token file: ' . $tmpPath . ' -> ' . $tokenPath);
+		for ($attempt = 1; !@rename($tmpPath, $tokenPath); $attempt++) { // @ fails on Windows while another process works with the file
+			if ($attempt === 20) {
+				@unlink($tmpPath); // @ file may not exist
+				throw new AuthException('Failed to rename token file: ' . $tmpPath . ' -> ' . $tokenPath);
+			}
+			usleep(random_int(1_000, 10_000));
 		}
 	}
 }
