@@ -27,6 +27,9 @@ class Manager
 	private const MaxListPage = 500;
 	private const MaxModifiedIds = 1000;
 
+	/** Headers parsed by splitAddressList() */
+	private const AddressHeaders = ['from', 'to', 'cc', 'reply-to'];
+
 	private ?string $myAddress = null;
 
 
@@ -1043,6 +1046,7 @@ class Manager
 
 
 	/**
+	 * Returns decoded values keyed by lowercase name; address lists stay encoded for splitAddressList().
 	 * @param Gmail\MessagePartHeader[] $headers
 	 * @return array<string, string>
 	 */
@@ -1050,7 +1054,10 @@ class Manager
 	{
 		$result = [];
 		foreach ($headers as $h) {
-			$result[strtolower($h->getName())] = self::decodeHeader($h->getValue());
+			$name = strtolower($h->getName());
+			$result[$name] = in_array($name, self::AddressHeaders, true)
+				? $h->getValue()
+				: self::decodeHeader($h->getValue());
 		}
 		return $result;
 	}
@@ -1170,7 +1177,8 @@ class Manager
 
 	/**
 	 * Parses an RFC 2822 address-list header into Recipient objects.
-	 * Splits only on commas outside double-quoted display-name segments.
+	 * Splits only on commas outside double-quoted display-name segments. Encoded names are decoded
+	 * after the split, because they may hold a comma or even another address.
 	 * @return list<Recipient>
 	 */
 	private static function splitAddressList(string $header): array
@@ -1190,7 +1198,7 @@ class Manager
 			// (?:.*>)? prevents quadratic time on a long run of <
 			if (preg_match('/^((?:.*>)?[^<>\n]*)<([^>]+)>\s*$/', $addr, $m)) {
 				$name = trim($m[1], " \t\"");
-				$result[] = new Recipient(trim($m[2]), $name === '' ? null : $name);
+				$result[] = new Recipient(trim($m[2]), $name === '' ? null : self::decodeHeader($name));
 			} else {
 				$result[] = new Recipient($addr);
 			}

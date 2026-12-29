@@ -20,7 +20,9 @@ takes an already-built `Gmail` service (the factory builds it outside), while
   `iconv(...//IGNORE)` → `Strings::fixEncoding`, so a mislabeled charset can't produce a
   string that later breaks `json_encode`. Non-ASCII bytes that are valid UTF-8 are never
   converted: Exchange (Outlook) sends UTF-8 bodies labeled windows-1250 or ISO-8859-2.
-  `splitAddressList` splits on commas **outside quotes**.
+  `splitAddressList` splits on commas **outside quotes**, and only then decodes the names:
+  an encoded name may hold a comma (Outlook's `Surname, Name`) or a forged address, so
+  `indexHeaders` leaves the address headers encoded.
 - **`createReplyMessage` is the most delicate logic.** It answers the last message of the
   thread, or the one given by `$messageId` (the reply tools' `messageId`, needed when
   several people answered one BCC mass mail into a single thread); an ID from another

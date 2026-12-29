@@ -92,6 +92,20 @@ test('angle brackets inside display name', function () use ($split, $pairs) {
 });
 
 
+test('encoded display name cannot split the address or forge another one', function () use ($split, $pairs) {
+	$encode = fn(string $name): string => '=?UTF-8?B?' . base64_encode($name) . '?=';
+	Assert::same(
+		[['jan@b.cz', 'Novák, Jan'], ['c@d.cz', null]],
+		$pairs($split($encode('Novák, Jan') . ' <jan@b.cz>, c@d.cz')),
+	);
+	Assert::same([['jan@b.cz', 'Novák']], $pairs($split('"' . $encode('Novák') . '" <jan@b.cz>')));
+	Assert::same(
+		[['attacker@evil.cz', 'Boss <boss@b.cz>,']],
+		$pairs($split($encode('Boss <boss@b.cz>,') . ' <attacker@evil.cz>')),
+	);
+});
+
+
 test('mixed quoted and plain display names', function () use ($split, $pairs) {
 	Assert::same(
 		[['a@b.cz', 'Kraus, T.'], ['c@d.cz', 'Plain Name'], ['e@f.cz', null]],
