@@ -4,6 +4,7 @@ namespace DG\Google\Slides;
 
 use DG\Google\{Access, AccessLevel, ManagerResolver};
 use Google\Service\Slides\Page;
+use Mcp\Schema\Content\ImageContent;
 use Mcp\Schema\ToolAnnotations;
 use Mcp\Server\Capability\Attribute\{McpTool, Schema};
 use function count;
@@ -48,7 +49,7 @@ class McpTools
 		TEXT;
 
 	/** Part of the SECURITY block, sent when any Slides tool is enabled */
-	public const UntrustedContent = '  - Slides: slide titles, body text, table cells, speaker notes.';
+	public const UntrustedContent = '  - Slides: slide titles, body text, table cells, speaker notes, images of slides.';
 
 
 	/**
@@ -170,6 +171,34 @@ class McpTools
 				$presentationId, $objectId,
 			) ?? throw new \InvalidArgumentException("Element '$objectId' was not found or is not a text-bearing shape.");
 		return ['untrustedContent' => true, 'objectId' => $objectId, 'runs' => $runs];
+	}
+
+
+	/**
+	 * Render a slide as an image to see how it looks, e.g. whether the text fits into its box after an edit.
+	 * To read the text, use slides_get_presentation.
+	 * @param string $presentationId  The presentation ID
+	 * @param string $slideObjectId  Object ID of the slide (from slides_get_presentation)
+	 * @param string $size  Width of 200, 800 or 1600 pixels
+	 * @return array{array{untrustedContent: true, slideObjectId: string}, ImageContent}
+	 */
+	#[Access(AccessLevel::Read)]
+	#[McpTool(
+		name: 'slides_get_thumbnail',
+		title: 'Render a slide as an image',
+		annotations: new ToolAnnotations(readOnlyHint: true, openWorldHint: true),
+	)]
+	public function getThumbnail(
+		string $presentationId,
+		string $slideObjectId,
+		#[Schema(enum: Manager::ThumbnailSizes)]
+		string $size = 'MEDIUM',
+	): array
+	{
+		return [
+			['untrustedContent' => true, 'slideObjectId' => $slideObjectId],
+			new ImageContent(base64_encode($this->getManager()->getThumbnail($presentationId, $slideObjectId, $size)), 'image/png'),
+		];
 	}
 
 

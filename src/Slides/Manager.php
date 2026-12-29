@@ -10,6 +10,7 @@ use Google\Service\Slides\{
 	PageElement, PageElementProperties, Presentation, Range, ReplaceAllTextRequest, Request, Size, SlideProperties, SubstringMatchCriteria,
 	TextElement, TextStyle, UpdateSlidePropertiesRequest, UpdateSlidesPositionRequest, UpdateTextStyleRequest, WriteControl,
 };
+use GuzzleHttp\Exception\GuzzleException;
 use function count, strlen;
 
 
@@ -29,6 +30,9 @@ class Manager
 		'MAIN_POINT',
 		'BIG_NUMBER',
 	];
+
+	/** Sizes accepted by getThumbnail(): 200, 800 and 1600 pixels of width */
+	public const ThumbnailSizes = ['SMALL', 'MEDIUM', 'LARGE'];
 	public const ContentFields = 'presentationId,title,revisionId,slides(objectId,'
 		. 'pageElements(' . self::LeafMask . ',elementGroup(children(' . self::LeafMask . '))),'
 		. 'slideProperties(isSkipped,notesPage(notesProperties(speakerNotesObjectId),pageElements(objectId,' . self::ShapeMask . '))))';
@@ -58,6 +62,7 @@ class Manager
 
 	/** The Slides API measures geometry in EMU (English Metric Units); 1 pt = 12700 EMU. */
 	private const EmuPerPoint = 12700;
+	private const DownloadTimeout = 30;
 
 	private readonly Slides $service;
 	private ?string $lastRevisionId = null;
@@ -77,6 +82,28 @@ class Manager
 	{
 		$params = $fields !== null ? ['fields' => $fields] : [];
 		return $this->service->presentations->get($presentationId, $params);
+	}
+
+
+	/**
+	 * Renders a slide as a PNG image of the $size (one of self::ThumbnailSizes) and returns its content.
+	 */
+	public function getThumbnail(string $presentationId, string $slideObjectId, string $size = 'MEDIUM'): string
+	{
+		$url = $this->service->presentations_pages->getThumbnail($presentationId, $slideObjectId, [
+			'thumbnailProperties.thumbnailSize' => $size,
+		])->getContentUrl();
+
+		// whoever knows the URL sees the image as the user, so it is not disclosed even in an exception
+		try {
+			$response = $this->service->getClient()->getHttpClient()->request('GET', $url, ['timeout' => self::DownloadTimeout]);
+		} catch (GuzzleException) {
+			throw new Exception('The image of the slide could not be downloaded, the server did not respond.');
+		}
+		if ($response->getStatusCode() !== 200) {
+			throw new Exception("The image of the slide could not be downloaded, the server responded with HTTP status {$response->getStatusCode()}.");
+		}
+		return (string) $response->getBody();
 	}
 
 

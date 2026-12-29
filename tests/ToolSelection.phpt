@@ -26,7 +26,7 @@ test('service without a level means write, never send', function () use ($select
 
 test('service with a level', function () use ($select) {
 	Assert::same(['calendar_list_calendars', 'calendar_list_events'], $select('calendar:read'));
-	Assert::same(['slides_get_presentation', 'slides_get_text_styles'], $select('slides:read'));
+	Assert::same(['slides_get_presentation', 'slides_get_text_styles', 'slides_get_thumbnail'], $select('slides:read'));
 	Assert::contains('gmail_send_reply', $select('gmail:send'));
 	Assert::contains('calendar_add_attendees', $select('calendar:send'));
 	Assert::notContains('calendar_add_attendees', $select('calendar:write'));
@@ -130,7 +130,7 @@ test('a tool without the #[Access] attribute is refused', function () use ($all)
 test('services, status and disabled description', function () use ($all) {
 	$selected = ToolSelection::select('gmail:read, slides', $all);
 	Assert::same(['gmail', 'slides'], ToolSelection::getServices($selected));
-	Assert::match('calendar off, gmail 8/28 tools, slides 12/12 tools', ToolSelection::describeStatus($all, $selected));
+	Assert::match('calendar off, gmail 8/28 tools, slides 13/13 tools', ToolSelection::describeStatus($all, $selected));
 	Assert::match('calendar (whole service), gmail_%a%', ToolSelection::describeDisabled($all, $selected));
 	Assert::same('', ToolSelection::describeDisabled($all, $all));
 });

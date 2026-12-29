@@ -1,7 +1,7 @@
 <?php declare(strict_types=1);
 
 use DG\Google\Slides\{Manager, McpTools};
-use GuzzleHttp\Client as HttpClient;
+use GuzzleHttp\{Client as HttpClient, HandlerStack};
 use GuzzleHttp\Promise\{Create, PromiseInterface};
 use GuzzleHttp\Psr7\Response;
 use Psr\Http\Message\RequestInterface;
@@ -47,9 +47,12 @@ class SlidesServer
 	public function createTools(): McpTools
 	{
 		$client = new Google\Client;
+		$client->setAccessToken(['access_token' => 'token', 'expires_in' => 3600, 'created' => time()]);
 		$client->setHttpClient(new HttpClient([
 			'http_errors' => false,
-			'handler' => fn(RequestInterface $request): PromiseInterface => Create::promiseFor($this->handle($request)),
+			'handler' => HandlerStack::create(
+				fn(RequestInterface $request): PromiseInterface => Create::promiseFor($this->handle($request)),
+			),
 		]));
 		return new McpTools(fn() => new Manager($client));
 	}

@@ -55,6 +55,7 @@ Assert::same([
 	'slides_format_text',
 	'slides_get_presentation',
 	'slides_get_text_styles',
+	'slides_get_thumbnail',
 	'slides_insert_text',
 	'slides_move_slide',
 	'slides_replace_all_text',
@@ -226,6 +227,7 @@ Assert::same(
 		'gmail_search_threads',
 		'slides_get_presentation',
 		'slides_get_text_styles',
+		'slides_get_thumbnail',
 	],
 	array_keys(array_filter($levels, fn($level) => $level === AccessLevel::Read)),
 );

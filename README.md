@@ -5,7 +5,7 @@ Ergonomic PHP wrappers over the official `google/apiclient` for **Gmail, Calenda
 - **Gmail** – search threads, read bodies (with charset/RFC 2047 decoding and HTML→text), draft / update / send / reply (to the last or a chosen message of a thread), labels, attachments (sandboxed), archive, trash; bulk label changes and trashing by a query, newsletter senders and one-click unsubscribing, filters.
 - **Calendar** – list events and calendars, create events (with Meet links, recurrence, reminders), change and delete them, manage attendees.
 - **Meet** – create standalone meeting spaces.
-- **Slides** – read a deck, edit text while preserving inline formatting, style runs, add/duplicate/move/hide slides, and add text boxes.
+- **Slides** – read a deck, render a slide as an image, edit text while preserving inline formatting, style runs, add/duplicate/move/hide slides, and add text boxes.
 
 Requires PHP 8.2–8.5. See `AGENTS.md` for the detailed architecture notes.
 
@@ -94,7 +94,7 @@ default, -gmail_trash_*                 # the default without the trash tools
 gmail:send, calendar:send, slides       # everything
 ```
 
-Disabled tools are not advertised to the model at all. An invalid rule (unknown service, level or tool, a pattern matching nothing) stops the server with a message on stderr, and on startup the server logs what it enabled, e.g. `tools: calendar off, gmail off, slides 12/12 tools`.
+Disabled tools are not advertised to the model at all. An invalid rule (unknown service, level or tool, a pattern matching nothing) stops the server with a message on stderr, and on startup the server logs what it enabled, e.g. `tools: calendar off, gmail off, slides 13/13 tools`.
 
 The server requests OAuth scopes only for the enabled services. To get a token limited to them (e.g. a Slides-only token that cannot touch the mailbox), run the authorization flow with the same `GOOGLE_TOOLS` and a separate `GOOGLE_TOKEN_DIR` containing a copy of `secret.json`.
 
