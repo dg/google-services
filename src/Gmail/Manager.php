@@ -1121,24 +1121,34 @@ class Manager
 
 
 	/**
+	 * Joins the parts a body may be split into, as Apple Mail does around an attachment. Attached files
+	 * and messages count only when the message has no text of its own.
 	 * @return array{?string, ?string}  [plaintext, html]
 	 */
 	private static function extractBodies(Gmail\MessagePart $part): array
 	{
-		$plain = $html = null;
-		foreach (self::walkParts($part) as $p) {
-			$data = $p->getBody()?->getData();
-			if (!$data) {
-				continue;
+		$plain = $html = [];
+		foreach ([false, true] as $attached) {
+			foreach (self::walkParts($part, $attached) as $p) {
+				$data = $p->getBody()?->getData();
+				if (!$data) {
+					continue;
+				}
+				$mimeType = $p->getMimeType();
+				if ($mimeType === 'text/plain') {
+					$plain[] = self::decodeTextPart($p, $data);
+				} elseif ($mimeType === 'text/html') {
+					$html[] = self::decodeTextPart($p, $data);
+				}
 			}
-			$mimeType = $p->getMimeType();
-			if ($mimeType === 'text/plain' && $plain === null) {
-				$plain = self::decodeTextPart($p, $data);
-			} elseif ($mimeType === 'text/html' && $html === null) {
-				$html = self::decodeTextPart($p, $data);
+			if ($plain || $html) {
+				break;
 			}
 		}
-		return [$plain, $html];
+		return [
+			$plain ? implode("\n", $plain) : null,
+			$html ? implode("\n", $html) : null,
+		];
 	}
 
 
@@ -1193,13 +1203,16 @@ class Manager
 
 
 	/**
+	 * @param bool $attached  descend into attached files and messages too
 	 * @return \Generator<Gmail\MessagePart>
 	 */
-	private static function walkParts(Gmail\MessagePart $part): \Generator
+	private static function walkParts(Gmail\MessagePart $part, bool $attached = true): \Generator
 	{
 		yield $part;
 		foreach ($part->getParts() as $child) {
-			yield from self::walkParts($child);
+			if ($attached || !($child->getFilename() || str_starts_with($child->getMimeType(), 'message/'))) {
+				yield from self::walkParts($child, $attached);
+			}
 		}
 	}
 
