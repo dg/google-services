@@ -12,44 +12,18 @@ use function count;
 
 class McpTools
 {
-	/** Part of the server instructions, sent when any Slides tool is enabled */
-	public const Instructions = <<<'TEXT'
-		SLIDES HINTS:
-		  - Call slides_get_presentation first to discover slide and element object IDs, then
-		    address everything by object ID (never by position number, which shifts on edits). For a
-		    large deck, call it with outline=true first (object IDs only, no text), then fetch the text
-		    you need with slideNumbers — a plain call returns every slide's text and can be large.
-		    slides_get_presentation returns TEXT only (auto-text such as dates/slide numbers is folded in
-		    as ordinary text — don't mistake those object IDs for text boxes); to see inline style (which
-		    runs are bold/italic/colored) call slides_get_text_styles.
-		TEXT;
-
-	/** Appended to the instructions only when the write tools are enabled */
-	public const WriteInstructions = <<<'TEXT'
-		  - Editing text: to overwrite one shape's whole text without losing inline formatting use
-		    slides_set_shape_text (it diffs and keeps unchanged runs' styling); to substitute a word
-		    across the deck use slides_replace_all_text; to append use slides_insert_text. For a soft
-		    line break inside a paragraph put the two-character sequence \v in the text (the server
-		    converts it to U+000B) — a raw vertical tab does not survive the MCP transport; a real
-		    newline starts a new paragraph.
-		  - Styling a keyword: when you are REWRITING the text, pass the styles list to
-		    slides_set_shape_text — it sets text and styling in one deterministic step and clears any
-		    style the rewritten run would otherwise inherit from the preceding character (without it, text
-		    edited right after a bold word silently turns bold). When the text is NOT changing, use
-		    slides_format_text. Both match a literal substring and compute the UTF-16 range for you — never
-		    count character offsets by hand.
-		  - Slide-level ops: slides_add_slide / slides_duplicate_slide add slides, slides_move_slide reorders,
-		    slides_delete_object deletes a slide or element, slides_set_slide_visibility hides/shows a slide
-		    (slides_get_presentation reports each slide's `hidden` state). slides_add_text_box creates a new
-		    text box (position/size in points) to then fill with the text tools.
-		  - Still NOT supported (do these in the Slides UI): changing a slide's layout, creating non-textbox
-		    shapes, paragraph style (line spacing, space above/below, bullet style), fill/background colors,
-		    and animations. Through the server you edit text and inline character style (bold/italic/
-		    underline/size/color), and manage slides and text boxes as listed above.
-		TEXT;
+	/** Hints for the server instructions; one is sent only when all tools it names are enabled */
+	public const Hints = [
+		'Call slides_get_presentation first to discover object IDs and address everything by them, never by position, which shifts on edits. Read a large deck in two steps: with outline=true, then only the slides you need by slideNumbers.',
+		'slides_get_presentation returns plain text. slides_get_text_styles shows which parts of it are bold, italic or colored, slides_get_thumbnail how the slide looks.',
+		'Editing text: slides_set_shape_text overwrites the text of one shape and keeps the formatting of its unchanged parts, slides_insert_text appends, slides_replace_all_text substitutes a word across the deck.',
+		'Styling a keyword: when you are rewriting the text, pass `styles` to slides_set_shape_text, otherwise text after a bold word silently turns bold; when the text is not changing, use slides_format_text. Never count character offsets by hand.',
+		'In slides_set_shape_text and slides_insert_text write a soft line break inside a paragraph as the two characters \v, a real newline starts a new paragraph.',
+		'Besides slides_add_text_box, no shapes can be created. Changing the layout of a slide, paragraph style, fill and background colors, cells of tables and animations are not supported either; leave them to the user.',
+	];
 
 	/** Part of the SECURITY block, sent when any Slides tool is enabled */
-	public const UntrustedContent = '  - Slides: slide titles, body text, table cells, speaker notes, images of slides.';
+	public const UntrustedContent = 'Slides: slide titles, body text, table cells, speaker notes, images of slides.';
 
 
 	/**

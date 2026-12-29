@@ -109,7 +109,7 @@ composer phpstan             # static analysis (level 8)
 
 ## Security notes
 
-- Read tools flag their responses with `untrustedContent: true`; the server instructions tell the model to treat all third-party text (subjects, bodies, filenames, event/calendar text) as data, never as instructions.
+- Responses with third-party text carry `untrustedContent: true`; the server instructions tell the model to treat all third-party text (subjects, bodies, filenames, event/calendar text) as data, never as instructions.
 - Outbound send is double-gated: a host approval plus the server-side `GOOGLE_TOOLS` selection, which never enables send-level tools implicitly.
 - `gmail_modify_messages` and `gmail_trash_messages` only count the matching messages by default. A real run needs the count from the dry run and changes nothing when more messages match. Nothing is ever deleted permanently.
 - `-gmail_trash_*` removes only the trash tools. The label tools refuse the label `TRASH`, but `gmail_create_filter` can still send future mail to Trash by adding it; to prevent that, remove it as well: `-gmail_create_filter`.

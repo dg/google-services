@@ -50,11 +50,12 @@ only the selected ones. Security-relevant, non-local design choices:
 - **A broken `GOOGLE_TOOLS` stops the server** before the handshake. Unlike a missing
   `secret.json` (deferred to the first call, see auth.md) a typo in a rule could expose
   more tools than intended, so failing loudly is the safe side.
-- **Every read tool wraps its result as `untrustedContent: true`**, matched by a
+- **Every result with third-party text carries `untrustedContent: true`**, matched by a
   SECURITY block in the server instructions — the prompt-injection flag for content the
-  model must not treat as instructions. `server.php` assembles the instructions from the
-  `UntrustedContent` / `Instructions` / `WriteInstructions` / `SendInstructions`
-  constants of the enabled services, so no hint names a tool the selection left out.
+  model must not treat as instructions. `Instructions::build()` assembles the instructions
+  from the constants `UntrustedContent` and `Hints` of the enabled services and leaves out
+  each hint naming a disabled tool. Claude Code cuts the instructions after 4096 characters,
+  so a hint is worth its place only when it concerns more tools at once.
 - **Scopes follow the selection:** the `Authenticator` requires only the scopes of
   enabled services (`Scopes::forServices()`), so a Slides-only server runs on a token
   that cannot touch the mailbox at all.
